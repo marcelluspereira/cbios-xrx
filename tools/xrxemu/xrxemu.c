@@ -11,6 +11,8 @@
  *     --shot <n> <file>  write the SCREEN 5 picture at frame n (PPM)
  *     --movie <n> <pfx>  write the picture every n frames, as <pfx><frame>.ppm
  *     --ram <file>       write the 4 MB RAM at the end
+ *     --reset <file>     start with the RAM of an earlier --ram above 64 KB, as after the reset button
+ *     --text <file>      write the TEXT 1 screen (40 x 24) at the end
  *     --trace            print every instruction's address and registers (slow)
  *     --ktrace <file> <pc> <rp> <hi>  the XRX kernel's dispatch trace (hex addresses from kernel.sym):
  *                        at each pc (trace_pt) one record as refvm's trace.bin: CFA = HL, IP = BC, SP,
@@ -48,6 +50,9 @@
  *                        between: a few such frames are normal). At the end, the VDP port writes are
  *                        counted too (data, register)
  *     --joynoise         PSG register 14 returns changing bits, like the XRX's joystick ports with nothing connected (74HCT157 inputs without pull-ups)
+ *
+ * Extended mode (XM): the PC has all its bits, DOS and the BIOS are gone (no entry point is done in C,
+ * PC 0 is not the end), and an undefined opcode traps to 00000000h as on the CPU.
  *
  * What is strict here and silent on the board: linear addresses at 400000h or more (a wrong upper
  * register half), undefined opcodes, writes to ROM. Each stops or reports with the registers.
@@ -491,6 +496,7 @@ static void out(x80_state_t *c, ioaddress_t p, uint8_t v)
 static FILE *fh[64];
 static uint8_t segused[16] = {1, 1, 1, 1, [14] = 1, [15] = 1};   /* TPA and DOS itself */
 #define A cpu.a
+#define IN_XM (cpu.z380.sr & X80_Z380_SR_XM)
 #define LOW(r, v) ((r) = ((r) & 0xFFFF0000) | ((v) & 0xFFFF))
 
 static void real_name(char *out, size_t size, const char *folder, const char *s)   /* DOS names have no case */
@@ -535,7 +541,18 @@ static void bdos(void)
 	case 0x06: if ((de & 0xFF) != 0xFF) putchar(de & 0xFF); break;
 	case 0x09: while ((n = rd(&cpu, de++ & 0xFFFF)) != '$') putchar(n); break;
 	case 0x0B: break;
-	case 0x08: case 0x01: case 0x07: die("program waits for a key with function %02Xh", f);
+	case 0x08: case 0x01: case 0x07: {      /* wait for the next key of --keys (single keys only) */
+		static int next;
+		static const uint8_t code[3] = {27, 13, 32};
+		static const int row[3] = {7, 7, 8}, bit[3] = {2, 7, 0};
+		while (next < n_keys && keys[next].frame + 6 <= frame) next++;
+		if (next == n_keys) die("program waits for a key with function %02Xh, and --keys has no more", f);
+		if (keys[next].frame > frame) instr += (keys[next].frame - frame) * ipf, frame = keys[next].frame;
+		A = '?';
+		for (n = 0; n < 3; n++) if (!(keys[next].rows[row[n]] >> bit[n] & 1)) A = code[n];
+		for (n = 0; n < 48; n++) if (!(keys[next].rows[n / 8] >> (n % 8) & 1)) A = keynames[n / 8][n % 8][0];
+		next++;
+		break; }
 	case 0x5F: case 0x45: case 0x46: case 0x64:
 		if (f == 0x45 && h < 64 && fh[h]) { fclose(fh[h]); fh[h] = NULL; }
 		break;
@@ -700,6 +717,7 @@ static void ktrace_rec(void)
 static bool hook(void)
 {
 	uint32_t pc = cpu.pc & 0xFFFF;
+	if (IN_XM) return false;
 	if (pc >= 0xC000) {
 		if (segs[3] != 0 || page_slot(3) != 3 || page_sub(3) != 0) return false;
 		if (pc == H_BDOS) bdos();
@@ -898,7 +916,7 @@ int main(int argc, char **argv)
 	long movie_every = 0;
 	const char *movie_pfx = "";
 	struct { long f; const char *name; } shots[64];
-	const char *com = NULL, *ramfile = NULL;
+	const char *com = NULL, *ramfile = NULL, *textfile = NULL, *resetfile = NULL;
 	char tail[128] = "";
 	for (i = 1; i < argc && !com; i++) {
 		if (!strcmp(argv[i], "--dir")) dir = argv[++i];
@@ -909,6 +927,8 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--ram")) ramfile = argv[++i];
 		else if (!strcmp(argv[i], "--movie")) { movie_every = atol(argv[++i]); movie_pfx = argv[++i]; }
 		else if (!strcmp(argv[i], "--shot")) { shots[n_shot].f = atol(argv[++i]); shots[n_shot++].name = argv[++i]; }
+		else if (!strcmp(argv[i], "--reset")) resetfile = argv[++i];
+		else if (!strcmp(argv[i], "--text")) textfile = argv[++i];
 		else if (!strcmp(argv[i], "--trace")) trace = true;
 		else if (!strcmp(argv[i], "--joynoise")) joynoise = true;
 		else if (!strcmp(argv[i], "--vidsim")) vs_dirty = strtoul(argv[++i], NULL, 16);
@@ -944,6 +964,12 @@ int main(int argc, char **argv)
 	for (; i < argc; i++) { strcat(tail, " "); strcat(tail, argv[i]); }
 
 	for (i = 0; i < MB4; i++) ram[i] = (i * 167 >> 3) ^ 0x5A;       /* junk, as after power-on */
+	if (resetfile) {
+		FILE *o = fopen(resetfile, "rb");
+		if (!o || fseek(o, 0x10000, SEEK_SET) || fread(ram + 0x10000, 1, MB4 - 0x10000, o) != MB4 - 0x10000)
+			die("can't read %s", resetfile);
+		fclose(o);
+	}
 	surf_rehash();
 	memset(vram, 0x77, sizeof vram);
 	uint8_t *p0 = ram + 3 * 0x4000;
@@ -986,8 +1012,8 @@ int main(int argc, char **argv)
 				shot(mn);
 			}
 		}
-		uint32_t old = cpu.pc & 0xFFFF;
-		if (old == 0) { done = true; break; }
+		uint32_t old = IN_XM ? cpu.pc : cpu.pc & 0xFFFF;
+		if (old == 0 && !IN_XM) { done = true; break; }
 		if (hook()) continue;
 		for (i = 0; i < ft_n; i++)
 			if (old == ft[i].pc && (ft[i].start || ft[i].tok_at || (cpu.de & 0xFFFF) == ((ft[i].cfa + 1) & 0xFFFF))) break;
@@ -1009,7 +1035,7 @@ int main(int argc, char **argv)
 		}
 		if (prof_at >= prof_from && prof_at < prof_to && (prof_ov < 0 || ov_now == prof_ov)) {
 			static uint16_t cur_ip;
-			prof_pc[old]++;
+			prof_pc[old & 0xFFFF]++;
 			if (op == 0xE9 && (cpu.de >> 16) == 0x28 && (cpu.bc >> 16) == 0x28) {
 				uint32_t a = (cpu.de & 0xFFFF0000) | ((cpu.de - 1) & 0xFFFF);   /* DE = CFA + 1 */
 				if ((ram[a] | ram[(a & 0xFFFF0000) | ((a + 1) & 0xFFFF)] << 8) == (cpu.hl & 0xFFFF))
@@ -1018,7 +1044,7 @@ int main(int argc, char **argv)
 			prof_ip[cur_ip]++;
 		}
 		if (trace) fprintf(stderr, "%04X %02X SP=%08X AF=%04X BC=%08X DE=%08X HL=%08X IX=%08X IY=%08X\n", old, op, cpu.sp, cpu.af, cpu.bc, cpu.de, cpu.hl, cpu.ix, cpu.iy);
-		if (!z380_step(&cpu, false)) {
+		if (!z380_step(&cpu, false) && !IN_XM) {
 			cpu.pc = old;
 			die("undefined opcode %02X %02X %02X %02X", op, rd(&cpu, (old + 1) & 0xFFFF), rd(&cpu, (old + 2) & 0xFFFF), rd(&cpu, (old + 3) & 0xFFFF));
 		}
@@ -1030,6 +1056,16 @@ int main(int argc, char **argv)
 		}
 	}
 	fflush(stdout);
+	if (textfile) {
+		FILE *o = fopen(textfile, "w");
+		if (!o) die("can't write %s", textfile);
+		for (int k = 0; k < 960; k++) {
+			int ch = vram[(vreg[2] & 0x7F) << 10 | k];
+			fputc(ch < 32 || ch > 126 ? '~' : ch, o);
+			if (k % 40 == 39) fputc('\n', o);
+		}
+		fclose(o);
+	}
 	if (n_ffff_r || n_ffff_w)
 		fprintf(stderr, "[linear xxFFFFh with page 3 in slot 3: %ld reads, %ld writes hit the sub-slot register]\n", n_ffff_r, n_ffff_w);
 	fprintf(stderr, "[DOS files: %ld reads (%ld bytes), %ld writes (%ld bytes)]\n", n_frd, b_frd, n_fwr, b_fwr);

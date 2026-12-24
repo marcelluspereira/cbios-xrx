@@ -122,4 +122,13 @@ for m in ('LDIRW', 'LDDRW', 'INIRW', 'INDRW', 'OTIRW', 'OTDRW'):
 # LD IY,nn took a sign-extended 16-bit immediate whatever the DDIR (LD IX,nn and the rest use
 # IMMSIZE): DDIR IW,LW + LD IY,nnnn ran its last two bytes as instructions (XRXTEST "PUSH/POP IY/LW")
 g.sub('/* LD IY, ##~ */\n\t\t\ti = (int16_t)fetchword(cpu, 2);', '/* LD IY, ##~ */\n\t\t\ti = fetchword(cpu, IMMSIZE);')
+# ADD/SUB HL, IX, IY and SP (the "X" instructions of table D-1) work on 32 bits in Extended mode, carry from
+# bit 31; they always worked on 16. ADDW, ADCW, SUBW and SBCW stay 16-bit. xm_probe.py tests it.
+def address_op(m):
+    return (m.group(0).replace('GETWORDW(', 'GETADDR(').replace('SETWORDW(', 'SETADDR(')
+            .replace('WORDSIZE', 'ADDRSIZE'))
+g.s, n = re.subn(r'\t+x = GETWORDW\([^\n]*\n\t+y = [^\n]*\n\t+z = (?:add|sub)address\(cpu, WORDSIZE, x, y\);'
+                 r'\n\t+SETWORDW\([^\n]*', address_op, g.s)
+if n != 16:
+    sys.exit(f'ADD/SUB address: {n} times, expected 16')
 g.save()
