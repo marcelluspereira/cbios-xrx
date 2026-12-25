@@ -12,6 +12,9 @@
  *     --movie <n> <pfx>  write the picture every n frames, as <pfx><frame>.ppm
  *     --ram <file>       write the 4 MB RAM at the end
  *     --reset <file>     start with the RAM of an earlier --ram above 64 KB, as after the reset button
+ *     --lines <hex>      the address lines that reach the SRAM, e.g. 3FFFFF: 4 MB, 7FFFFF: 8 MB; addresses above
+ *                        4 MB are allowed then. --short <n> <m>: An and Am touch each other (OR).
+ *     --stuck <hex> <hex> this SRAM byte always reads these bits as 1
  *     --text <file>      write the text screen (40 or 32 x 24) at the end
  *     --strict <sym>     for a BIOS of make.bat pasmo xm (its .sym file), in Extended mode: stop when BIOS code
  *                        (below 8000h) reads or writes linear memory (not the stack, not CALLF's inline
@@ -86,7 +89,8 @@ extern bool z380_step(x80_state_t *, bool);
 extern void z380_exception_extint(x80_state_t *, int, int, void *);
 
 #define MB4 0x400000
-static uint8_t ram[MB4];
+static uint8_t ram[2 * MB4];                         /* the upper 4 MB only with --lines */
+static uint32_t lines, short_a, short_b, stuck_at = ~0u; static uint8_t stuck_or;     /* --lines, --short, --stuck */
 static uint8_t segs[4] = {3, 2, 1, 0}, slots = 0xFF, subslots = 0;     /* the board's registers */
 static bool cpld_new, trace, done, joynoise;
 static uint8_t rom0[0x8000], rom31[0x4000], cart[0x8000];               /* --slot0, --slot31, --cart */
@@ -215,8 +219,24 @@ static int32_t phys(uint32_t a)
 	return -1;
 }
 
+/* --lines: the CPLD sees A0-A21, the SRAM only the lines given. -1: no RAM there, use the slots */
+static int32_t chip(uint32_t a)
+{
+	int32_t p = phys(a & 0x3FFFFF);
+	if (p < 0) return -1;
+	p |= a & 0xC00000;
+	if (p & short_a || p & short_b) p |= short_a | short_b;
+	return p & (a & 0x3F0000 ? lines : lines | 0xFFFF);     /* (with A0-A15 broken everywhere nothing would start) */
+}
+
 static uint8_t rd(x80_state_t *c, address_t a)
 {
+	if (lines) {
+		uint32_t s = a & 0x3FFFFF;
+		int32_t p = s == 0xFFFF ? -1 : chip(a);
+		if (p >= 0) { strict_mem(a, false); return p == (int32_t)stuck_at ? ram[p] | stuck_or : ram[p]; }
+		a = s;
+	}
 	if (a >= MB4)
 		die("read from %08X: beyond the 4 MB (wrong upper half?)", a);
 	strict_mem(a, false);
@@ -252,6 +272,12 @@ static void surf_rehash(void)           /* after RAM changed behind wr()'s back 
 
 static void wr(x80_state_t *c, address_t a, uint8_t v)
 {
+	if (lines) {
+		uint32_t s = a & 0x3FFFFF;
+		int32_t p = s == 0xFFFF ? -1 : chip(a);
+		if (p >= 0) { strict_mem(a, true); ram[p] = v; return; }
+		a = s;
+	}
 	if (a >= MB4)
 		die("write to %08X: beyond the 4 MB (wrong upper half?)", a);
 	strict_mem(a, true);
@@ -1044,6 +1070,9 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--shot")) { shots[n_shot].f = atol(argv[++i]); shots[n_shot++].name = argv[++i]; }
 		else if (!strcmp(argv[i], "--reset")) resetfile = argv[++i];
 		else if (!strcmp(argv[i], "--text")) textfile = argv[++i];
+		else if (!strcmp(argv[i], "--lines")) lines = strtoul(argv[++i], NULL, 16);
+		else if (!strcmp(argv[i], "--short")) { short_a = 1u << atoi(argv[++i]); short_b = 1u << atoi(argv[++i]); }
+		else if (!strcmp(argv[i], "--stuck")) { stuck_at = strtoul(argv[++i], NULL, 16); stuck_or = strtoul(argv[++i], NULL, 16); }
 		else if (!strcmp(argv[i], "--strict")) load_strict(argv[++i]);
 		else if (!strcmp(argv[i], "--snap")) { if (!(snapf = fopen(argv[++i], "wb"))) die("can't write %s", argv[i]); }
 		else if (!strcmp(argv[i], "--slot0")) load_rom(argv[++i], rom0, sizeof rom0);
@@ -1083,7 +1112,7 @@ int main(int argc, char **argv)
 	prog_name = strrchr(com, '/') ? strrchr(com, '/') + 1 : com;
 	for (; i < argc; i++) { strcat(tail, " "); strcat(tail, argv[i]); }
 
-	for (i = 0; i < MB4; i++) ram[i] = (i * 167 >> 3) ^ 0x5A;       /* junk, as after power-on */
+	for (i = 0; i < 2 * MB4; i++) ram[i] = (i * 167 >> 3) ^ 0x5A;       /* junk, as after power-on */
 	if (resetfile) {
 		FILE *o = fopen(resetfile, "rb");
 		if (!o || fseek(o, 0x10000, SEEK_SET) || fread(ram + 0x10000, 1, MB4 - 0x10000, o) != MB4 - 0x10000)

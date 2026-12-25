@@ -1,5 +1,5 @@
 ; The program XMBOOT.COM starts: C-BIOS at work in the Z380's Extended mode. A clock from the interrupt, the
-; keyboard, all screen modes, and two deliberate crashes for the BIOS's crash screen.
+; keyboard, all screen modes, a memory test (memtest.inc), and two deliberate crashes for the BIOS's crash screen.
         output "xmdemo.bin"
         include "../xm_test/z380.inc"
 CHSNS   equ 009Ch
@@ -38,6 +38,7 @@ start:  ei
         ld hl,0
         ld (time),hl
         ld (time + 1),hl
+        ld (n),hl
 screen: call text
         ld hl,page
         call puts
@@ -70,6 +71,8 @@ loop:   call clock
         cp '3'
         jp z,crash_high
         cp '4'
+        jp z,memtest
+        cp '9'
         jp z,crash_sub
         cp 13
         jr z,.nl
@@ -314,10 +317,12 @@ page:   db "C-BIOS IN EXTENDED MODE", 13, 10, 13, 10, 13, 10, 13, 10, 13, 10
         db "1   ALL SCREEN MODES (20 SECONDS)", 13, 10
         db "2   CRASH IN THE FIRST 64 KB", 13, 10
         db "3   CRASH ABOVE 64 KB", 13, 10
-        db "ESC END THE PROGRAM", 13, 10, 13, 10
+        db "4   MEMORY TEST (ABOUT A MINUTE)", 13, 10
+        db "ESC END THE PROGRAM", 13, 10
         db "AFTER 2, 3 OR ESC: ONLY RESET.", 13, 10, 13, 10
         db "TYPE HERE:", 0
 name:   db "SCREEN ", 0
+        include "../../tools/xmboot/memtest.inc"
 ; for SCREEN 2-8: address, length of a bar, first value, step, 2 not used
 bars:   dw 2000h + 256 * 4, 256: db 14h, 11h: dw 0      ; colours of the characters
         dw 0, 192: db 12h, 11h: dw 0
@@ -337,3 +342,15 @@ cur:    ds 2
 mode:   ds 1
 value:  ds 1
 step:   ds 1
+n:      ds 1                    ; memtest.inc
+        ds 1                    ; (0: LD HL,(n))
+count:  ds 1
+cnt:    ds 1
+inv:    ds 1
+fn:     ds 2
+ptr:    ds 4
+len:    ds 2
+errs:   ds 2
+eadr:   ds 4
+eread:  ds 1
+ewrote: ds 1
