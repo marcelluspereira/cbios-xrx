@@ -32,6 +32,8 @@ cases = [   # name, file (None = missing), blocks to find in memory, emulator op
     ('over_ramdisk', xm(disk), disk, '--dirtydisk', OK + [RD]),
     ('over_ramdisk_from_it', xm(disk), None, '--ramdisk', NO + [NEED]),
     ('memory_up_to_ramdisk', xm(small, top=0x268000), None, '--ramdisk', NO + [NEED]),
+    ('memory_to_below_ramdisk', xm(small, top=0x100000), small, '--ramdisk', OK + ['!' + RD]),
+    ('memory_just_in_ramdisk', xm(small, top=0x100002), None, '--ramdisk', NO + [NEED]),
     ('memory_to_the_end', xm(small, top=0x400000), small, '', OK + [RD]),
     ('damaged', flip(xm(small), 3000), None, '', NO + ['The file is damaged', '!RAM disk']),
     ('damaged_over_ramdisk', flip(xm(disk), 30000), None, '', NO + ['The file is damaged', 'The RAM disk is erased']),

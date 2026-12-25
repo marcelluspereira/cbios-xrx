@@ -18,6 +18,20 @@ This makes `derived\xm_sdk\EXAMPLE.XM` from `tools\xm_sdk\example.asm`, a good f
 If the program uses 100000h or higher, XMBOOT also warns that the RAM disk will be erased. It must then be
 started from the SD card, not from the RAM disk.
 
+## A larger one: Penguin Adrift
+
+`tools\xm_sdk\adrift` is a screen saver: a penguin on an ice floe, ten small scenes, day and night. It shows how to
+use the memory: 626 KB of pictures and scenes that `art.py` prepares, and a player of 1.4 KB that puts them
+together in a buffer at 0F0000h and sends only what changed to SCREEN 5. It uses the CPU only, no VDP commands and no sprites.
+Build it (`art.py` needs Python 3 with numpy, for example in WSL):
+
+    python3 tools/xm_sdk/adrift/art.py
+    powershell -ExecutionPolicy Bypass -File tools\xm_sdk\adrift\build.ps1
+
+`XMBOOT ADRIFT.XM` starts it. Keys: 1-8 a scene, SPACE the next one, S sound, T timing, ESC end. The timing shows the
+interrupts that the last step needed (6 or more is too long), and how many steps were late.
+`test.py` there compares the screen in the emulator with the pictures; `speed.py` estimates the time on the board.
+
 ## Memory
 
 | Address | Use |

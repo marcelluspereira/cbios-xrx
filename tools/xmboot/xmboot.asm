@@ -24,7 +24,13 @@ RDISK   equ 100000h             ; the RAM disk, to 267FFFh
         jr z,.ask
         call open
         jp nz,msg
-        ld a,(hdr + 14)         ; does it reach the RAM disk?
+        ld hl,(hdr + 12)        ; does it reach the RAM disk? (100000h itself is the first address after it)
+        ld a,h
+        or l
+        ld a,(hdr + 14)
+        jr nz,.disk
+        dec a
+.disk:
         cp RDISK >> 16
         jr c,.ask
         call on_rdisk
