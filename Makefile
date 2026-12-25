@@ -9,6 +9,17 @@ PACKAGE_NAME:=cbios
 VERSION:=$(shell cat version.txt)
 PACKAGE_FULL:=$(PACKAGE_NAME)-$(VERSION)a
 
+# Select the target: empty for the standard C-BIOS, xrx for the XRX board.
+TARGET?=
+ifeq ($(TARGET),xrx)
+OUT:=derived/xrx
+OPTIONS:=TARGET_XRX: equ YES
+else
+OUT:=derived
+OPTIONS:=TARGET_XRX: equ NO
+endif
+OPTIONS_FILE:=derived/asm/options.asm
+
 TITLE:="C-BIOS $(VERSION)      cbios.sf.net"
 VERSION_FILE:=derived/asm/version.asm
 
@@ -16,7 +27,11 @@ ROMS:=main_msx1 main_msx1_eu main_msx1_jp main_msx1_br \
 	main_msx2 main_msx2_eu main_msx2_jp main_msx2_br main_msx2+ \
 	main_msx2+_eu main_msx2+_jp main_msx2+_br sub logo_msx1 logo_msx2 \
 	logo_msx2+ music disk basic
-ROMS_FULLPATH:=$(ROMS:%=derived/bin/cbios_%.rom)
+ifeq ($(TARGET),xrx)
+# The board has a V9958, and cannot map the logo ROM.
+ROMS:=main_msx2+ main_msx2+_eu main_msx2+_jp main_msx2+_br sub music disk basic
+endif
+ROMS_FULLPATH:=$(ROMS:%=$(OUT)/bin/cbios_%.rom)
 
 # If needed override location of pasmo.
 PASMO=pasmo
@@ -55,47 +70,50 @@ $(VERSION_FILE): version.txt
 	@mkdir -p $(@D)
 	@echo '  db $(TITLE)' > $@
 
-$(ROMS_FULLPATH): derived/bin/cbios_%.rom: vdep/%.asm
+# Written on every run, but it only changes (and rebuilds the ROMs) with the target.
+$(shell mkdir -p derived/asm ; printf '%s\nXM_BUILD: equ NO\n' '$(OPTIONS)' > $(OPTIONS_FILE).new ; \
+	cmp -s $(OPTIONS_FILE).new $(OPTIONS_FILE) || cp $(OPTIONS_FILE).new $(OPTIONS_FILE) ; rm -f $(OPTIONS_FILE).new)
+
+$(ROMS_FULLPATH): $(OUT)/bin/cbios_%.rom: vdep/%.asm
 	@echo "Assembling: $(<:vdep/%=$(ASMDIR)/%)"
 	@mkdir -p $(@D)
-	@mkdir -p derived/lst
+	@mkdir -p $(OUT)/lst
 ifeq ($(Z80_ASSEMBLER),sjasm)
-	@sjasm -iderived/asm -l $(<:vdep/%=src/%) $@ $(@:derived/bin/%.rom=derived/lst/%.lst)
+	@sjasm -iderived/asm -l $(<:vdep/%=src/%) $@ $(@:$(OUT)/bin/%.rom=$(OUT)/lst/%.lst)
 endif
 ifeq ($(Z80_ASSEMBLER),pasmo)
 	@$(PASMO) -I src -I derived/asm $(<:vdep/%=src/%) \
-		$@ $(@:derived/bin/%.rom=derived/lst/%.lst)
+		$@ $(@:$(OUT)/bin/%.rom=$(OUT)/lst/%.lst)
 endif
 ifeq ($(Z80_ASSEMBLER),tniasm)
-	@cd src && tniasm ../tools/tniasm-compat $(<:vdep/%=%) ../$@ $(@:derived/bin/%.rom=derived/lst/%.sym)
+	@cd src && tniasm ../tools/tniasm-compat $(<:vdep/%=%) ../$@ $(@:$(OUT)/bin/%.rom=$(OUT)/lst/%.sym)
 endif
 ifeq ($(Z80_ASSEMBLER),z80-as)
-	@mkdir -p derived/obj
+	@mkdir -p $(OUT)/obj
 	@z80-as -I derived/asm -I src $(<:vdep/%=$(ASMDIR)/%) -Wall \
-		-o $(@:derived/bin/%.rom=derived/obj/%.o) \
-		-as=$(@:derived/bin/%.rom=derived/lst/%.lst)
-	@z80-ld -n --oformat binary $(@:derived/bin/%.rom=derived/obj/%.o) `\
+		-o $(@:$(OUT)/bin/%.rom=$(OUT)/obj/%.o) \
+		-as=$(@:$(OUT)/bin/%.rom=$(OUT)/lst/%.lst)
+	@z80-ld -n --oformat binary $(@:$(OUT)/bin/%.rom=$(OUT)/obj/%.o) `\
 		grep "^;;;-Ttext" $(<:vdep/%=$(ASMDIR)/%) | \
 		sed -e "s/;//g" -e 's/\\$$/0x/g'` -o $@
 endif
 ifeq ($(Z80_ASSEMBLER),zds)
 	@mkdir -p $(ZDS_ASMDIR)
-	@mkdir -p derived/obj
-	@mkdir -p derived/hex
+	@mkdir -p $(OUT)/obj
+	@mkdir -p $(OUT)/hex
 	@"$(ZMA)" -pZ380 -I$(ZDS_ASMDIR) -Isrc -Iderived/asm \
-		-dZDS_BUILD=1 \
-		-l$(@:derived/bin/%.rom=derived/lst/%.lst) \
-		-o$(@:derived/bin/%.rom=derived/obj/%.o) $(<:vdep/%=$(ZDS_ASMDIR)/%)
-	@grep -q "ZMA-E" $(@:derived/bin/%.rom=derived/lst/%.lst) && exit 1 || true
-	@"$(ZLD)" -A -a -o $(@:derived/bin/%.rom=derived/hex/%.hex) \
-		$(@:derived/bin/%.rom=derived/obj/%.o)
+		-l$(@:$(OUT)/bin/%.rom=$(OUT)/lst/%.lst) \
+		-o$(@:$(OUT)/bin/%.rom=$(OUT)/obj/%.o) $(<:vdep/%=$(ZDS_ASMDIR)/%)
+	@grep -q "ZMA-E" $(@:$(OUT)/bin/%.rom=$(OUT)/lst/%.lst) && exit 1 || true
+	@"$(ZLD)" -A -a -o $(@:$(OUT)/bin/%.rom=$(OUT)/hex/%.hex) \
+		$(@:$(OUT)/bin/%.rom=$(OUT)/obj/%.o)
 	@ZDS_BASE=0x4000 ; ZDS_SIZE=16384 ; \
 	if echo "$*" | grep -q '^main_' ; then ZDS_BASE=0 ; ZDS_SIZE=32768 ; fi ; \
 	if echo "$*" | grep -q '^logo_' ; then ZDS_BASE=0x8000 ; fi ; \
 	if [ "$*" = "sub" ] ; then ZDS_BASE=0 ; fi ; \
 	python tools/intelhex_to_bin.py \
 		--base $$ZDS_BASE --size $$ZDS_SIZE \
-		$(@:derived/bin/%.rom=derived/hex/%.hex) $@
+		$(@:$(OUT)/bin/%.rom=$(OUT)/hex/%.hex) $@
 endif
 
 ifeq ($(Z80_ASSEMBLER),zds)
@@ -107,7 +125,7 @@ ifeq ($(filter clean,$(MAKECMDGOALS)),)
 # Include main dependency files.
 -include $(ROMS:%=derived/dep/%.dep)
 
-GENERATED_FILES:=$(VERSION_FILE)
+GENERATED_FILES:=$(VERSION_FILE) $(OPTIONS_FILE)
 GENERATED_DEPS:=$(GENERATED_FILES:derived/asm/%.asm=derived/dep/%.dep)
 
 # Note: The dependency generation code is here twice.

@@ -12,14 +12,24 @@ On Unix-like systems: Run "make". You should have GNU Make or something similar
 enough installed on your machine.
 On Windows: Run "make.bat" like this: "make pasmo".
 
-Building with ZDS (Zilog Developer Studio):
-On Windows: Run "make.bat zds".
-This mode expects ZDS 3.68 command-line tools installed in:
+Building with ZDS (Zilog Developer Studio 3.68):
+On Windows: Run "make.bat zds". It needs neither administrator rights nor
+Python. The first time, make.bat copies the ZDS command line tools from
   C:\Program Files (x86)\ZiLOG\ZDS_3.68\bin
-The build preprocesses source files to improve ZMASM syntax compatibility and
-generates listing files in "derived/lst".
-The ZDS flow then links object files to Intel HEX and converts them into final
-ROM binaries in "derived/bin".
+to a folder of the user, because the installed ones are marked to run as
+administrator. Set ZDS_BIN to use another copy.
+The ROMs are the same as with Pasmo. The build converts the source files to
+the ZMASM syntax first (tools/preprocess_zds.ps1).
+
+Building for the XRX board (Z380 + V9958):
+On Windows: Run "make.bat pasmo xrx" (or "make.bat zds xrx").
+On Unix-like systems: Run "make TARGET=xrx".
+The ROM files go to "derived/xrx/bin". The build writes the option TARGET_XRX
+to derived/asm/options.asm; everything for the board is between
+"IF TARGET_XRX = YES" and "ENDIF" in the source.
+Without it, the ROMs are the official C-BIOS 0.29a ones, byte for byte. To
+check this, on Windows:
+  powershell -ExecutionPolicy Bypass -File tools\check_build.ps1
 
 The produced ROM files are located in the directory "derived/bin", which will
 be automatically created. You can find symbol listings in "derived/lst", they

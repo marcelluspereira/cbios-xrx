@@ -269,10 +269,12 @@ ssl_dup_lp:
                 and     $C0
                 or      h
                 out     (PSL_STAT),a
+        IF TARGET_XRX = YES
                 nop
                 nop
                 nop
                 nop
+        ENDIF
 
                 ld      a,(SSL_REGS)
                 cpl
@@ -283,10 +285,12 @@ ssl_dup_lp:
 
                 ld      a,l
                 out     (PSL_STAT),a
+        IF TARGET_XRX = YES
                 nop
                 nop
                 nop
                 nop
+        ENDIF
 
                 ; (SLTTBL + PP) <- RegC
 
@@ -419,25 +423,31 @@ restore_subslot:
 
 m_rdprim:
                 out     (PSL_STAT),a
+        IF TARGET_XRX = YES
                 nop
                 nop
                 nop
                 nop
+        ENDIF
                 ld      e,(hl)
                 jr      m_wrprm1
 m_wrprim:
                 out     (PSL_STAT),a
+        IF TARGET_XRX = YES
                 nop
                 nop
                 nop
                 nop
+        ENDIF
                 ld      (hl),e
 m_wrprm1:
                 ld      a,d
                 out     (PSL_STAT),a
+        IF TARGET_XRX = YES
                 nop
                 nop
                 nop
+        ENDIF
                 ret
 m_clprim:
                 out     (PSL_STAT),a

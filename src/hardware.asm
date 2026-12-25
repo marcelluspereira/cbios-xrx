@@ -120,4 +120,7 @@ LOCAL_BASIC_US  equ     $01
 YES:            equ     1
 NO:             equ     0
 
+; BUILD OPTIONS (TARGET_XRX, XM_BUILD: YES or NO), written by the build.
+                include "../derived/asm/options.asm"
+
 ; vim:ts=8:expandtab:filetype=z8a:syntax=z8a:

@@ -65,7 +65,7 @@ wrtvdp:
                 res     7,c             ; fixes High Way Star
                 ld      a,b
                 out     (VDP_ADDR),a
-        IFDEF ZDS_BUILD
+        IF TARGET_XRX = YES
                 ; XRX: pace the $99 register pair - back-to-back control-port
                 ; writes (~2.2us on the Z380) marginally de-sync the V9958's
                 ; two-byte latch (boot-dependent: mis-latched mode/base regs,
@@ -76,7 +76,7 @@ wrtvdp:
                 ld      a,c
                 or      $80
                 out     (VDP_ADDR),a
-        IFDEF ZDS_BUILD
+        IF TARGET_XRX = YES
                 call    xrx_vdp_pace    ; trailing pace before the next access
         ENDIF
                 ei
@@ -124,7 +124,7 @@ rdvrm:
                 or      0
         ENDIF
                 in      a,(VDP_DATA)
-        IFDEF ZDS_BUILD
+        IF TARGET_XRX = YES
                 ; XRX: trailing pace (see xrx_vdp_pace) - preserves the byte read.
                 call    xrx_vdp_pace
                 ei                      ; XRX: end of atomic VDP operation
@@ -143,7 +143,7 @@ wrtvrm:
                 call    setwrt
                 pop     af
                 out     (VDP_DATA),a
-        IFDEF ZDS_BUILD
+        IF TARGET_XRX = YES
                 ; XRX: trailing pace - consecutive single-byte VRAM accesses
                 ; (chput prints one char per call) must keep >=8us spacing
                 ; (V9958 spec); the Z380 gets here again far too fast.
@@ -162,25 +162,25 @@ setrd:
         IF VDP != TMS99X8
                 xor     a
                 out     (VDP_ADDR),a
-          IFDEF ZDS_BUILD
+          IF TARGET_XRX = YES
                 call    xrx_vdp_pace    ; XRX: pace every $99 write (see wrtvdp)
           ENDIF
                 ld      a,128+14
                 out     (VDP_ADDR),a
-          IFDEF ZDS_BUILD
+          IF TARGET_XRX = YES
                 call    xrx_vdp_pace
           ENDIF
         ENDIF
 
                 ld      a,l
                 out     (VDP_ADDR),a
-        IFDEF ZDS_BUILD
+        IF TARGET_XRX = YES
                 call    xrx_vdp_pace
         ENDIF
                 ld      a,h
                 and     $3F
                 out     (VDP_ADDR),a
-        IFDEF ZDS_BUILD
+        IF TARGET_XRX = YES
                 call    xrx_vdp_pace
                 ; XRX: NO ei here - interrupts stay off so the caller's whole
                 ; VDP operation (address setup + data transfer + trailing
@@ -193,7 +193,7 @@ setrd:
         ENDIF
                 ret
 
-        IFDEF ZDS_BUILD
+        IF TARGET_XRX = YES
 ;------------------------------
 ; XRX: common VDP pacing delay - >=9us using only memory-bus activity (no I/O
 ; transactions; same principle as cpld_test's nop padding). Each djnz
@@ -219,26 +219,26 @@ setwrt:
         IF VDP != TMS99X8
                 xor     a
                 out     (VDP_ADDR),a
-          IFDEF ZDS_BUILD
+          IF TARGET_XRX = YES
                 call    xrx_vdp_pace    ; XRX: pace every $99 write (see wrtvdp)
           ENDIF
                 ld      a,128+14
                 out     (VDP_ADDR),a
-          IFDEF ZDS_BUILD
+          IF TARGET_XRX = YES
                 call    xrx_vdp_pace
           ENDIF
         ENDIF
 
                 ld      a,l
                 out     (VDP_ADDR),a
-        IFDEF ZDS_BUILD
+        IF TARGET_XRX = YES
                 call    xrx_vdp_pace
         ENDIF
                 ld      a,h
                 and     $3F
                 or      $40
                 out     (VDP_ADDR),a
-        IFDEF ZDS_BUILD
+        IF TARGET_XRX = YES
                 call    xrx_vdp_pace
                 ; XRX: NO ei - see setrd. Operation stays atomic.
         ELSE
@@ -289,7 +289,7 @@ filvrm_lp:
                 dec b
                 jr      nz,filvrm_lp
         ELSE
-          IFDEF ZDS_BUILD
+          IF TARGET_XRX = YES
                 ; XRX: pace VRAM accesses to >=8us (V9958 spec) - the Z380
                 ; runs Z80-timed loops far too fast (see xrx_vdp_pace).
                 call    xrx_vdp_pace
@@ -298,7 +298,7 @@ filvrm_lp:
         ENDIF
                 dec     c
                 jr      nz,filvrm_lp
-        IFDEF ZDS_BUILD
+        IF TARGET_XRX = YES
                 ei                      ; XRX: end of atomic VDP operation
         ENDIF
                 ret
@@ -339,7 +339,7 @@ ldirmv_lp:
                 ini
                 jp nz, ldirmv_lp
         ELSE
-          IFDEF ZDS_BUILD
+          IF TARGET_XRX = YES
                 ; XRX: paced (see xrx_vdp_pace) - unpaced INIR re-reads the
                 ; V9958 buffer before refill (measured duplicated bytes).
                 ini
@@ -352,7 +352,7 @@ ldirmv_lp:
                 dec     a
                 jr      nz,ldirmv_lp
                 pop     hl
-        IFDEF ZDS_BUILD
+        IF TARGET_XRX = YES
                 ei                      ; XRX: end of atomic VDP operation
         ENDIF
                 ret
@@ -392,7 +392,7 @@ ldirvm_lp:
                 outi
                 jp nz, ldirvm_lp
         ELSE
-          IFDEF ZDS_BUILD
+          IF TARGET_XRX = YES
                 ; XRX: paced (see xrx_vdp_pace) - unpaced OTIR outruns the
                 ; V9958's 8us access turnaround and writes are dropped.
                 outi
@@ -407,7 +407,7 @@ ldirvm_lp:
                 ; Note: Without this, Quinpl shows glitches.
                 ; TODO: Investigate why.
                 ex      de,hl
-        IFDEF ZDS_BUILD
+        IF TARGET_XRX = YES
                 ei                      ; XRX: end of atomic VDP operation
         ENDIF
                 ret
@@ -1617,7 +1617,7 @@ init_vdp:
 
                 ld      bc,$0000        ; R#0
                 call    wrtvdp
-        IFDEF ZDS_BUILD
+        IF TARGET_XRX = YES
                 ; XRX: IE0=0 - no VDP interrupts during ANY boot init work.
                 ; Gating at the source makes every sprinkled ei harmless (the
                 ; VDP is the only active interrupt source on this board).
@@ -1635,8 +1635,10 @@ init_vdp:
                 ld      bc,$0104        ; R#4
                 call    wrtvdp
                 ld      bc,$0808        ; R#8
+        IF TARGET_XRX = YES
                 call    wrtvdp
                 ld      bc,$0809        ; R#9
+        ENDIF
                 call    wrtvdp
 
                 ld      a,1

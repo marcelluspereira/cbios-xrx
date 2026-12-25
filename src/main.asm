@@ -6,7 +6,7 @@
 ; Copyright (c) 2004-2009 Albert Beevendorp.  All rights reserved.
 ; Copyright (c) 2004 Manuel Bilderbeek.  All rights reserved.
 ; Copyright (c) 2004-2005 Joost Yervante Damad.  All rights reserved.
-; Copyright (c) 2004-2005 Jussi Pitk??nen.  All rights reserved.
+; Copyright (c) 2004-2005 Jussi Pitkänen.  All rights reserved.
 ; Copyright (c) 2006-2007 Eric Boon.  All rights reserved.
 ;
 ; Redistribution and use in source and binary forms, with or without
@@ -651,7 +651,7 @@ romid:
 ; Registers: All
 ; Remark   : After this, a jump must be made to INIT, for further initialisation.
 chkram:
-        IFNDEF ZDS_BUILD
+        IF TARGET_XRX = NO
                 ; Initialize interface
                 ld      a,$82
                 out     (PPI_REGS),a
@@ -674,13 +674,13 @@ chkram:
 
                 ; ---- Initialize Z380 internals
                 xor a
-                out0 (0eh),a ; I/O wait states = 0
+                db      $ED,$39,$0E   ; OUT0 ($0E),A: I/O wait states = 0
 
-                out0 (08h),a ; Wait states lower memory = 0
-                out0 (09h),a ; Wait states upper memory = 0
+                db      $ED,$39,$08   ; OUT0 ($08),A: Wait states lower memory = 0
+                db      $ED,$39,$09   ; OUT0 ($09),A: Wait states upper memory = 0
 
                 inc a
-                out0 (11h),a ; I/O clock div by 1
+                db      $ED,$39,$11   ; OUT0 ($11),A: I/O clock div by 1
         ENDIF
 
                 ; Select the longest contiguous memory area for pages 3 and 2.
@@ -694,10 +694,12 @@ chkram_pslot:
                 ; Select primary slot.
                 ld      a,b
                 out     (PSL_STAT),a
+        IF TARGET_XRX = YES
                 nop
                 nop
                 nop
                 nop
+        ENDIF
                 ; For each secondary slot:
                 ; Note that we do not check if the secondary slot is actually
                 ; available: in case there is no secondary slot, we do the same
@@ -768,10 +770,12 @@ chkram_pslot_end:
 chkram_select:
                 ld      a,b
                 out     (PSL_STAT),a
+        IF TARGET_XRX = YES
                 nop
                 nop
                 nop
                 nop
+        ENDIF
                 ld      a,c
                 ld      (SSL_REGS),a
                 ; HL contains the start of the memory area (for BOTTOM variable).
@@ -802,6 +806,7 @@ chkram_select:
 
                 call    initio
 
+        IF TARGET_XRX = YES
                 jr      logo_none       ; XRX: skip the logo-ROM hunt entirely.
                                         ; The logo lives at slot0 $8000, which
                                         ; the XRX cannot map (slot0 forces
@@ -809,6 +814,9 @@ chkram_select:
                                         ; and its 15 rdslt inter-slot reads are
                                         ; a hang suspect. Byte-neutral: was
                                         ; "ld b,15" (2 bytes).
+        ELSE
+                ld      b,15
+        ENDIF
                 ld      de,logo_ident
                 ld      hl,$8000
 logo_check:
@@ -896,10 +904,14 @@ vramsize_done:
                 ld      hl,str_proginfo
                 call    prn_text
 
+        IF TARGET_XRX = YES
                 call    xrx_int_on      ; XRX (byte-neutral, was: call
                                         ; search_roms): boot display work done
                                         ; - enable VDP ints (R#1 IE0=1), then
                                         ; jp search_roms inside the shim.
+        ELSE
+                call    search_roms
+        ENDIF
                 call    H_STKE
                 call    run_basic_roms
 
@@ -1127,6 +1139,7 @@ init_ram:
                 ld      a,$00
                 ld      hl,$F380
                 ld      (hl),a
+        IF TARGET_XRX = YES
                 nop
                 nop
                 nop
@@ -1136,6 +1149,7 @@ init_ram:
                 nop
                 nop
                 ld      a,(hl)
+        ENDIF
                 ld      de,$F381
                 ld      bc,$0C7D
                 ldir
@@ -1311,10 +1325,12 @@ check_expanded:
                 ld      c,a
 check_expanded_lp:
                 out     (PSL_STAT),a
+        IF TARGET_XRX = YES
                 nop
                 nop
                 nop
                 nop
+        ENDIF
                 ld      a,(SSL_REGS)
                 cpl
                 ld      e,a             ; E = saved SSL value
@@ -1352,10 +1368,12 @@ check_expanded_next:
                 ld      (SSL_REGS),a
                 ld      a,d             ; D = saved value from port $A8
                 out     (PSL_STAT),a
+        IF TARGET_XRX = YES
                 nop
                 nop
                 nop
                 nop
+        ENDIF
                 ld      (hl),b
                 inc     hl
                 ; Next slot.
@@ -1446,10 +1464,15 @@ rd_subpos:
 ; caution,already EI when call the rouine
 ; B = frequency of loop
 wait_b:
+        IF TARGET_XRX = YES
                 ; XRX (byte-neutral 4->4, was: halt / djnz wait_b / ret): with
                 ; VDP interrupts gated off during boot, the halt would sleep
                 ; forever - use a calibrated busy delay instead (B = frames).
                 call    xrx_wait_busy
+        ELSE
+                halt
+                djnz    wait_b
+        ENDIF
                 ret
 
 ;------------------------
@@ -2243,8 +2266,10 @@ rslreg:
 ; Input    : A  - value value to (see RSLREG)
 wslreg:
                 out     (PSL_STAT),a
+        IF TARGET_XRX = YES
                 nop
                 nop
+        ENDIF
                 ret
 
 ;--------------------------------
@@ -3310,6 +3335,7 @@ unk7E14_text:   db      "unknown@7E14",0
                 ds      $7E6B - $
                 ret
 
+        IF TARGET_XRX = YES
 ; === XRX CHECKPOINT 2: full standalone display bring-up (probe-proven) ===
 ; Replaces c-bios init_vdp entirely: TEXT1 regs, full font upload, clear,
 ; "XRX OK" message - the exact recipe that displayed flawlessly during the
@@ -3437,12 +3463,7 @@ xrx_int_on:
                 call    wrtvdp
                 pop     bc
                 jp      search_roms
-
-
-
-
-
-
+        ENDIF
 
                 ds      $8000 - $
 

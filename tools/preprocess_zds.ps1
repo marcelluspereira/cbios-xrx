@@ -23,7 +23,14 @@ Get-ChildItem -Path $SourceDir -Filter "*.asm" | ForEach-Object {
     $raw = Get-Content $srcPath -Raw
 
     # ZMASM does not accept $-prefixed hex literals used by the original sources.
-    $converted = [regex]::Replace($raw, '\$([0-9A-Fa-f]+)', '0$1h')
+    # Text in quotes stays as it is.
+    $converted = [regex]::Replace($raw, '"[^"\r\n]*"|\$([0-9A-Fa-f]+)', {
+            param($m)
+            if ($m.Groups[1].Success) { '0' + $m.Groups[1].Value + 'h' } else { $m.Value }
+        })
+
+    # ZMASM ignores the fill value of "ds count,value" (it leaves 00h); BLKB has one.
+    $converted = [regex]::Replace($converted, '(?m)^(\s+)ds(\s+[^;,\r\n]+,[^;,\r\n]+)', '$1blkb$2')
 
     # Keep generated includes resolvable from the preprocessed output tree.
     $converted = $converted -replace '\.\./derived/asm/', ''
