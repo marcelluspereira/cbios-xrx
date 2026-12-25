@@ -148,6 +148,9 @@ inlin_wback:
 inlin_break:
                 scf                             ; C
                 pop     hl                      ; do not return to INLIN
+        IF XM_BUILD = YES
+                pop     hl                      ; (a 4-byte return address)
+        ENDIF
                 ret                             ; but to caller of INLIN
 
 ; ----------------------------------------------
@@ -170,6 +173,9 @@ inlin_cr:
 inlin_end:
                 xor     a                       ; NZ, NC
                 pop     hl                      ; do not return to INLIN
+        IF XM_BUILD = YES
+                pop     hl                      ; (a 4-byte return address)
+        ENDIF
                 ret                             ; but to caller of INLIN
 
 ; ----------------------------------------------

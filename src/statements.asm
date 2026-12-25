@@ -46,6 +46,10 @@ multiple_lp:
                 add     hl,bc
                 jr      multiple_lp
 multiple_fin:
+        IF XM_BUILD = YES
+                call    xm_hl
+                db      $FD,$C2,$11,0,0,0,0     ; LD DE,0 (DE = 0 at the call: DEC DE wrapped)
+        ENDIF
 
                 pop     bc
                 ret

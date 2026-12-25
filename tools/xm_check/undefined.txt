@@ -1,0 +1,5 @@
+; Registers a call may leave different in the two builds: id, registers (F = the flags only), reason.
+4A BC,HL   INLIN: C-BIOS returns no buffer address; BC and HL are leftovers (a table address, the dropped return address)
+4B BC,HL   QINLIN: the same
+4C BC,HL   PINLIN: the same
+69 F       GRPPRT returns no flags; this is the carry of ADD HL,BC with a negative position, from bit 31 in Extended mode

@@ -13,6 +13,11 @@
  *     --ram <file>       write the 4 MB RAM at the end
  *     --reset <file>     start with the RAM of an earlier --ram above 64 KB, as after the reset button
  *     --text <file>      write the text screen (40 or 32 x 24) at the end
+ *     --strict <sym>     for a BIOS of make.bat pasmo xm (its .sym file), in Extended mode: stop when BIOS code
+ *                        (below 8000h) reads or writes linear memory (not the stack, not CALLF's inline
+ *                        bytes), writes below 8000h, returns to a program with bits 31-16 set in a register
+ *                        pair, or executes a RET whose address no CALL or interrupt has pushed
+ *     --snap <file>      OUT (2Ch),A appends A, the VDP registers, the palette, VRAM and 8000h-FFFFh
  *     --slot0 <file>     the flash BIOS in slot 0 (32 KB; its byte 002Dh reads 4, as on the board)
  *     --slot31 <file>    the flash Sub-ROM in slot 3-1 (16 KB)
  *     --cart <file>      a cartridge in slot 1, from 4000h (16 or 32 KB)
@@ -181,6 +186,23 @@ static void die(const char *f, ...)
 static int page_slot(int page) { return slots >> (page * 2) & 3; }
 static int page_sub(int page) { return subslots >> (page * 2) & 3; }
 
+/* --strict */
+static bool strict;
+static uint8_t st_op;                               /* its opcode, after any DDIR */
+static uint32_t st_pc, st_callf, st_keyint, st_calslt, st_frame[0x10000];     /* return address pushed at each SP */
+static long n_strict, n_frames;
+static bool own_bios(void) { return ram[3 * 0x4000] != 0xC3; }      /* DOS has a JP at 0000h */
+static bool in_bios(uint32_t a) { return a < 0x8000 && (slots & 15) == 15 && (subslots & 15) == 0; }
+static void strict_mem(uint32_t a, bool write)
+{
+	if (!strict || !(cpu.z380.sr & X80_Z380_SR_XM) || !in_bios(st_pc) || !own_bios()) return;
+	if (a >= 0x10000 && a - cpu.sp + 64 > 128 && !(st_pc >= st_callf && st_pc < st_callf + 32))
+		die("strict: BIOS code at %04X %s linear memory at %06X", st_pc, write ? "writes" : "reads", a);
+	if (write && a < 0x8000)
+		die("strict: BIOS code at %04X writes to the BIOS, %04X", st_pc, a);
+}
+static FILE *snapf;                                 /* --snap */
+
 /* physical RAM address of a CPU address, or -1 (no RAM there) */
 static int32_t phys(uint32_t a)
 {
@@ -196,6 +218,7 @@ static uint8_t rd(x80_state_t *c, address_t a)
 {
 	if (a >= MB4)
 		die("read from %08X: beyond the 4 MB (wrong upper half?)", a);
+	strict_mem(a, false);
 	if ((a & 0xFFFF) == 0xFFFF && page_slot(3) == 3 && (a == 0xFFFF || !cpld_new)) {
 		n_ffff_r += a != 0xFFFF;
 		return ~subslots;
@@ -230,6 +253,7 @@ static void wr(x80_state_t *c, address_t a, uint8_t v)
 {
 	if (a >= MB4)
 		die("write to %08X: beyond the 4 MB (wrong upper half?)", a);
+	strict_mem(a, true);
 	if ((a & 0xFFFF) == 0xFFFF && page_slot(3) == 3) {
 		if (a == 0xFFFF) {
 			subslots = v;
@@ -499,6 +523,10 @@ static void out(x80_state_t *c, ioaddress_t p, uint8_t v)
 	p &= 0xFF;
 	if (p >= 0x98 && p <= 0x9B) vdp_out(p & 3, v);
 	else if (p == 0xA8) slots = v;
+	else if (p == 0x2C && snapf) {
+		fputc(v, snapf), fwrite(vreg, 1, 64, snapf), fwrite(pal, 1, 32, snapf), fwrite(vram, 1, sizeof vram, snapf);
+		fwrite(ram + 0x4000, 1, 0x4000, snapf), fwrite(ram, 1, 0x4000, snapf);
+	}
 	else if (p == 0xAA) krow = v;
 	else if (p == 0xAB) { if (!(v & 0x80)) { int b = 1 << (v >> 1 & 7); krow = v & 1 ? krow | b : krow & ~b; } }
 	else if (p == 0xA0) psgreg = v & 15;
@@ -728,7 +756,46 @@ static void ktrace_rec(void)
 }
 
 /* DOS and BIOS entry points done in C; true if one was */
-static bool own_bios(void) { return ram[3 * 0x4000] != 0xC3; }      /* DOS has a JP at 0000h */
+/* --strict, after an instruction in Extended mode that began at st_pc with stack pointer sp0 */
+static void strict_step(uint32_t sp0)
+{
+	uint32_t pc = cpu.pc, sp = cpu.sp;
+	n_strict++;
+	if (sp != sp0 - 4 && sp != sp0 + 4) return;
+	bool call = (st_op & 0xC7) == 0xC4 || (st_op & 0xC7) == 0xC7 || st_op == 0xCD;
+	bool ret = (st_op & 0xC7) == 0xC0 || st_op == 0xC9 || st_op == 0xED;
+	if (call && sp == sp0 - 4) {
+		uint32_t r = 0;
+		for (int i = 3; i >= 0; i--) r = r << 8 | ram[phys(sp + i)];
+		st_frame[sp & 0xFFFF] = r;
+	} else if (ret && sp == sp0 + 4) {
+		uint32_t want = st_frame[sp0 & 0xFFFF];
+		n_frames++;
+		if (pc != want && pc != want + 3 && pc != st_calslt)       /* + 3: CALLF; calslt_restore: CALSLT */
+			die("strict: RET at %04X goes to %08X, the CALL was before %08X", st_pc, pc, want);
+		bool ints = st_pc >= st_keyint && st_pc < st_keyint + 0x60;
+		if (in_bios(st_pc) && !in_bios(pc) && (pc < 0xF380 || pc > 0xF55F) && !ints
+		    && (cpu.bc | cpu.de | cpu.hl | cpu.ix | cpu.iy | cpu.bc2 | cpu.de2 | cpu.hl2) >> 16)
+			die("strict: the BIOS returns to %08X with a dirty upper half: BC %08X DE %08X HL %08X, BC' %08X DE' %08X HL' %08X", pc, cpu.bc, cpu.de, cpu.hl, cpu.bc2, cpu.de2, cpu.hl2);
+	}
+}
+static void load_strict(const char *f)
+{
+	char line[256], name[128];
+	unsigned a;
+	FILE *i = fopen(f, "r");
+	if (!i) die("can't read %s", f);
+	while (fgets(line, sizeof line, i))
+		if (sscanf(line, "%4x: label %127s", &a, name) == 2) {
+			if (!strcmp(name, "callf")) st_callf = a;
+			if (!strcmp(name, "keyint")) st_keyint = a;
+			if (!strcmp(name, "calslt_restore")) st_calslt = a;
+		}
+	fclose(i);
+	if (!st_callf || !st_keyint || !st_calslt) die("%s: callf, keyint or calslt_restore missing", f);
+	strict = true;
+}
+
 static bool hook(void)
 {
 	uint32_t pc = cpu.pc & 0xFFFF;
@@ -839,6 +906,7 @@ static void ft_run(uint16_t bc_stop, uint16_t rp0)     /* to the NEXT that fetch
 	for (long n = 0; n < 100000000; n++) {
 		uint32_t old = cpu.pc & 0xFFFF;
 		if (hook()) continue;
+		st_pc = old;
 		uint8_t op = rd(&cpu, old);
 		if (op == 0xE9 && (cpu.bc & 0xFFFF) == bc_stop && ft_rd16(ft_rp) == rp0) return;
 		ft_i++;
@@ -952,6 +1020,8 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--shot")) { shots[n_shot].f = atol(argv[++i]); shots[n_shot++].name = argv[++i]; }
 		else if (!strcmp(argv[i], "--reset")) resetfile = argv[++i];
 		else if (!strcmp(argv[i], "--text")) textfile = argv[++i];
+		else if (!strcmp(argv[i], "--strict")) load_strict(argv[++i]);
+		else if (!strcmp(argv[i], "--snap")) { if (!(snapf = fopen(argv[++i], "wb"))) die("can't write %s", argv[i]); }
 		else if (!strcmp(argv[i], "--slot0")) load_rom(argv[++i], rom0, sizeof rom0);
 		else if (!strcmp(argv[i], "--slot31")) load_rom(argv[++i], rom31, sizeof rom31);
 		else if (!strcmp(argv[i], "--cart")) load_rom(argv[++i], cart, sizeof cart);
@@ -1045,6 +1115,7 @@ int main(int argc, char **argv)
 			if (old == ft[i].pc && (ft[i].start || ft[i].tok_at || (cpu.de & 0xFFFF) == ((ft[i].cfa + 1) & 0xFFFF))) break;
 		if (i < ft_n) { ft_test(i); continue; }
 		if (ktrace && cpu.pc == k_pc) ktrace_rec();
+		st_pc = old;
 		uint8_t op = rd(&cpu, old);
 		long prof_at = frame;
 		if (prof_dvar) {
@@ -1070,7 +1141,13 @@ int main(int argc, char **argv)
 			prof_ip[cur_ip]++;
 		}
 		if (trace) fprintf(stderr, "%04X %02X SP=%08X AF=%04X BC=%08X DE=%08X HL=%08X IX=%08X IY=%08X\n", old, op, cpu.sp, cpu.af, cpu.bc, cpu.de, cpu.hl, cpu.ix, cpu.iy);
-		if (!z380_step(&cpu, false) && !IN_XM) {
+		uint32_t sp0 = cpu.sp;
+		st_op = op;
+		for (uint32_t q = old; strict && (st_op & 0xDF) == 0xDD && (rd(&cpu, q + 1) & 0xFC) == 0xC0; ) st_op = rd(&cpu, q += 2);
+		bool good = z380_step(&cpu, false);
+		if (!good && strict && IN_XM) die("strict: undefined opcode at %06X", old);
+		if (strict && IN_XM) strict_step(sp0);
+		if (!good && !IN_XM) {
 			cpu.pc = old;
 			die("undefined opcode %02X %02X %02X %02X", op, rd(&cpu, (old + 1) & 0xFFFF), rd(&cpu, (old + 2) & 0xFFFF), rd(&cpu, (old + 3) & 0xFFFF));
 		}
@@ -1078,10 +1155,14 @@ int main(int argc, char **argv)
 		if (op == 0x76) instr += ipf - instr % ipf - 1;
 		if (vstat[0] & 0x80 && vreg[1] & 0x20 && cpu.z380.sr & X80_Z380_SR_IEF1 && op != 0xFB) {
 			if (op == 0x76) cpu.pc++;       /* leave the HALT */
+			uint32_t back = cpu.pc;
 			z380_exception_extint(&cpu, 0, 0, NULL);
+			st_frame[cpu.sp & 0xFFFF] = back;
 		}
 	}
 	fflush(stdout);
+	if (snapf) fclose(snapf);
+	if (strict) fprintf(stderr, "[strict: %ld instructions in Extended mode, %ld returns checked]\n", n_strict, n_frames);
 	if (textfile) {
 		FILE *o = fopen(textfile, "w");
 		if (!o) die("can't write %s", textfile);

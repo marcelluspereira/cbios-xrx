@@ -38,6 +38,17 @@ The first builds with the option RAM_BUILD as well (derived/xrxram/bin). The
 second needs sjasmplus and makes derived/ram_boot/RAMBOOT.COM: run it from
 Nextor. It starts the BIOS and a test; RESET goes back to Nextor.
 
+The same in the Z380's Extended mode (XM_BUILD; ROMs in derived/xm/bin,
+RAMBOOT.COM in derived/ram_boot_xm):
+  make.bat pasmo xm
+  powershell -ExecutionPolicy Bypass -File tools\ram_boot\build.ps1 -Target xm
+Its checks run in the emulator (Linux or WSL), after both SRAM builds, the
+xrx build and tools/xrxemu/build.sh:
+  powershell -ExecutionPolicy Bypass -File tools\xm_check\build.ps1
+  tools/xm_check/audit.py       every risky place has a verdict
+  tools/xm_check/run.sh         the same BIOS calls in Native and Extended mode
+  tools/xm_check/selftest.py    do these checks notice broken code?
+
 The produced ROM files are located in the directory "derived/bin", which will
 be automatically created. You can find symbol listings in "derived/lst", they
 are useful for debugging.

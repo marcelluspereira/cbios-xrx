@@ -199,10 +199,20 @@ filvrm_new:
                 call    nsetwr
 filvrm_cont:
         ENDIF
+        IF XM_BUILD = YES
+                ; DEC BC is 32-bit: with BC = 0 it would set bits 31-16.
+                inc     c
+                dec     c
+                ld      a,b
+                jr      nz,$+3
+                dec     a
+                ld      b,c
+        ELSE
                 dec     bc
                 inc     c
                 ld      a,b
                 ld      b,c
+        ENDIF
                 ld      c,a
                 inc     c
                 pop     af
@@ -247,10 +257,20 @@ ldirmv_cont:
         ENDIF
                 push    hl
                 ex      de,hl
+        IF XM_BUILD = YES
+                ; DEC BC is 32-bit: with BC = 0 it would set bits 31-16.
+                inc     c
+                dec     c
+                ld      a,b
+                jr      nz,$+3
+                dec     a
+                ld      b,c
+        ELSE
                 dec     bc
                 inc     c
                 ld      a,b
                 ld      b,c
+        ENDIF
                 inc     a
                 ld      c,VDP_DATA
 ldirmv_lp:
@@ -289,10 +309,20 @@ ldirvm_new:
 ldirvm_cont:
         ENDIF
                 ex      de,hl
+        IF XM_BUILD = YES
+                ; DEC BC is 32-bit: with BC = 0 it would set bits 31-16.
+                inc     c
+                dec     c
+                ld      a,b
+                jr      nz,$+3
+                dec     a
+                ld      b,c
+        ELSE
                 dec     bc
                 inc     c
                 ld      a,b
                 ld      b,c
+        ENDIF
                 inc     a
                 ld      c,VDP_DATA
 ldirvm_lp:
@@ -1013,7 +1043,11 @@ set_base_address:
                 ; Shift it to left in register A. After this A contains the
                 ; converted address.
 set_base_address_loop:
+        IF XM_BUILD = YES
+                db      $ED,$87         ; ADDW HL,HL: carry from bit 15
+        ELSE
                 add     hl,hl
+        ENDIF
                 adc     a,a
                 djnz    set_base_address_loop
                 ld      b,a
@@ -1125,6 +1159,9 @@ grpprt_control:
                 ld      hl,(GRPACY)
                 ld      bc,$0008
                 add     hl,bc
+        IF XM_BUILD = YES
+                call    xm_hl
+        ENDIF
                 ld      (GRPACY),hl
                 ld      hl,$0000
                 ld      (GRPACX),hl
@@ -1186,6 +1223,9 @@ grpprt_sc2:
                 ld      hl,(GRPACX)
                 ld      bc,$0008
                 add     hl,bc
+        IF XM_BUILD = YES
+                call    xm_hl
+        ENDIF
                 ld      (GRPACX),hl
 
                 pop     af
@@ -1364,10 +1404,20 @@ chknew:
 bigfil:
                 push    af
                 call    nsetwr
+        IF XM_BUILD = YES
+                ; DEC BC is 32-bit: with BC = 0 it would set bits 31-16.
+                inc     c
+                dec     c
+                ld      a,b
+                jr      nz,$+3
+                dec     a
+                ld      b,c
+        ELSE
                 dec     bc
                 inc     c
                 ld      a,b
                 ld      b,c
+        ENDIF
                 ld      c,a
                 inc     c
                 pop     af
@@ -2275,6 +2325,9 @@ mapxy_mask_ed:
                 ld      b,$00
                 add     hl,bc
 
+        IF XM_BUILD = YES
+                call    xm_hl
+        ENDIF
                 ld      (CLOC),hl
                 pop     bc
                 ret

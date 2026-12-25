@@ -678,6 +678,11 @@ chkram:
                 inc     a
                 out     (MAP_REG1),a
 
+        IF XM_BUILD = YES
+                ; Extended mode from here on, until a RESET.
+                db      $FD,$F7         ; SETC XM
+                db      $FD,$C2,$31,0,$F3,0,0   ; DDIR IW,LW; LD SP,$0000F300
+        ENDIF
         IF RAM_BUILD = YES
                 ; Searching for RAM would erase this BIOS: use fixed slots.
                 ld      a,$FF
@@ -788,6 +793,12 @@ chkram_select:
 
                 ld      hl,$F300
                 ld      sp,hl           ; set $F300 to stack pointer
+        IF XM_BUILD = YES
+                call    xm_zero
+                exx
+                ld      hl,$8000        ; (for BOTTOM, see above)
+                exx
+        ENDIF
 
                 call    init_ram
 
@@ -937,6 +948,10 @@ search_roms:
                 ldir
 
                 ; Search for ROMs.
+        IF XM_BUILD = YES
+                ; Cartridges are written for Native mode: do not start them.
+                jr      search_roms_ram
+        ENDIF
         IF RAM_BUILD = YES
                 ; Only the cartridge slots, 1 and 2: the ROMs in slot 3 (the
                 ; Nextor kernel) would use the RAM this BIOS is in.
@@ -970,6 +985,7 @@ search_roms_next_slot:
         IF RAM_BUILD = YES
                 cp      3
                 jr      nz,search_roms_lp
+search_roms_ram:
                 ; A program the loader left in RAM, with a ROM header.
                 ld      a,BIOS_SLOT
                 ld      hl,$8000
@@ -1689,6 +1705,9 @@ getypr_text:    db      "GETYPR",0
 callf:
                 ex      af,af'
                 exx
+        IF XM_BUILD = YES
+                db      $FD,$C0         ; DDIR LW: the caller may be anywhere
+        ENDIF
                 pop     hl              ; Get data from return address.
                 ld      a,(hl)
                 inc     hl
@@ -1700,7 +1719,13 @@ callf:
                 pop     ix
                 push    af              ; IY = slot
                 pop     iy
+        IF XM_BUILD = YES
+                db      $FD,$C0         ; DDIR LW
+        ENDIF
                 push    hl              ; Update return address.
+        IF XM_BUILD = YES
+                call    xm_hl
+        ENDIF
                 ex      af,af'
                 exx
                 jp      calslt          ; Perform inter-slot call.
@@ -2707,6 +2732,10 @@ kilbuf:
 ;
 ; Riseout , Replicart
 
+        IF XM_BUILD = YES
+; KEYINT itself, which saves all registers, is in xm.asm.
+keyint_body:
+        ELSE
 keyint:
                 push    hl
                 push    de
@@ -2720,6 +2749,7 @@ keyint:
                 push    af
                 push    iy
                 push    ix
+        ENDIF
 
                 call    H_KEYI
                 in      a,(VDP_STAT)
@@ -2734,6 +2764,9 @@ keyint:
 
                 ld      hl,(JIFFY)
                 inc     hl
+        IF XM_BUILD = YES
+                call    xm_hl
+        ENDIF
                 ld      (JIFFY),hl
 
                 ; TODO: MUSICF
@@ -2789,6 +2822,9 @@ clear_oldkey:
                 ld      (REPCNT),a
 
 int_end:
+        IF XM_BUILD = YES
+                ret
+        ELSE
                 pop     ix
                 pop     iy
                 pop     af
@@ -2803,6 +2839,7 @@ int_end:
                 pop     hl
                 ei
                 ret
+        ENDIF
 
 ;--------------------------------
 ; 0066h NMI interrupt
@@ -3202,6 +3239,9 @@ vram_clear_lp:  xor     a
         ENDIF
 
                 include "slot.asm"
+        IF XM_BUILD = YES
+                include "xm.asm"
+        ENDIF
 
 ;---------------------------------
 ; system messages

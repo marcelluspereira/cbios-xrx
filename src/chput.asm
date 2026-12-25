@@ -372,10 +372,22 @@ chput_esc_ll_loop_end:
                 ld      (CSRY),hl
                 ld      h,0
                 ld      a,(CRTCNT)              ; update LINTTB
+        IF TARGET_XRX = YES
+                ; With D and E the other way round, LDDR would write below
+                ; $4000, where this BIOS may be in RAM. And BC must not be 0
+                ; or negative, on the last two lines.
+                ld      e,a                     ; DE := (CRTCNT)
+                ld      d,0
+        ELSE
                 ld      d,a                     ; DE := (CRTCNT)
                 ld      e,0
+        ENDIF
                 sub     l                       ; BC := (CRTCNT) - (CSRY) - 1
                 dec     a
+        IF TARGET_XRX = YES
+                jp      z,chput_esc_k
+                jp      m,chput_esc_k
+        ENDIF
                 ld      c,a
                 ld      b,0
                 ld      hl,LINTTB-1             ; DE := LINTTB + (CRTCNT)
@@ -418,6 +430,10 @@ chput_esc_m_loop_end:
                 ld      a,(CRTCNT)              ; BC := (CRTCNT) - (CRSY) - 1
                 sub     l                       
                 dec     a
+        IF TARGET_XRX = YES
+                ret     z                       ; BC must not be 0 or negative
+                ret     m
+        ENDIF
                 ld      c,a
                 ld      b,0
                 ld      de,LINTTB-1             ; DE := LINTTB + (CSRY)

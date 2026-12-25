@@ -244,6 +244,10 @@ calslt_sh1:
 calslt_sh2:
 
 ; Select primary slot of target and perform call:
+        IF XM_BUILD = YES
+                ld      hl,0            ; a 4-byte return address
+                push    hl
+        ENDIF
                 ld      hl,calslt_restore
                 push    hl
                 in      a,(PSL_STAT)

@@ -1,0 +1,109 @@
+# rom | routine (last label) | kind | instructions | verdict. Read by audit.py; the kinds are explained there.
+# fixed = changed under XM_BUILD; safe = cannot go wrong; limit = a rule for the program.
+both | jump_table | add | add hl,bc *2 | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+both | search_table | step | inc hl *3 | safe: walks a table or text in the BIOS or the work area, below FFFFh
+both | table_jump | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+both | wrtvdp_sav | add | add hl,bc | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+both | ldirmv_lp | block | inir | limit: the caller's buffer must not include FFFFh
+both | ldirvm_lp | block | otir | limit: the caller's buffer must not include FFFFh
+both | cclr_lp | step | dec bc | safe: starts above 0 and ends at 0, never passes it
+both | settxt | step | inc de *2 | safe: walks a table or text in the BIOS or the work area, below FFFFh
+both | set_base_address | add | add hl,bc | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+both | set_base_address | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+both | set_base_address_loop | step | inc de *2 | safe: walks a table or text in the BIOS or the work area, below FFFFh
+both | calpat | add | add hl,hl *5 | safe: a character code * 8 (* 32), at most 1FE0h
+both | calpat_8 | add | add hl,de | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+both | calatr | add | add hl,de | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+both | grpprt_control | add | add hl,bc | fixed: xm_hl follows in GRPACY + 8
+both | grpprt_sc2 | add | add hl,bc *4 | fixed: xm_hl before GRPACX is stored; the VRAM address itself is below 4000h
+both | grpprt_chr_x | add | add hl,bc | safe: VRAM address or X + 8, below 10000h; HL is popped or replaced before the return
+both | grpprt_skip_hr | add | add hl,bc | safe: VRAM address or X + 8, below 10000h; HL is popped or replaced before the return
+both | grpprt_attr | add | add hl,bc | safe: VRAM address or X + 8, below 10000h; HL is popped or replaced before the return
+both | grpprt_sft_ed | step | inc hl, inc de | safe: walks a table or text in the BIOS or the work area, below FFFFh
+both | cls_text | block | ldir | safe: walks a table or text in the BIOS or the work area, below FFFFh
+both | getpat | add | add hl,hl *3, add hl,bc | safe: character code * 8 + a table address, a VRAM address below 10000h
+both | getpat_loop | step | inc de, inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+both | mapxy | add | add hl,hl *5 | fixed: xm_hl at the end of MAPXY; HL is no address before that
+both | mapxy_mask_ed | add | add hl,bc | fixed: xm_hl follows
+both | print_debug_asciiz | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | search_roms | block | ldir | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | search_roms_next_slot | step | inc hl | safe: addresses 4000h-BFFFh of a ROM header
+main | search_roms_read | step | inc hl *2 | safe: addresses 4000h-BFFFh of a ROM header
+main | search_roms_init_skip | step | inc hl *2 | safe: addresses 4000h-BFFFh of a ROM header
+main | search_roms_init_variables | add | add hl,de | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+main | run_basic_roms_next | step | inc hl | safe: addresses 4000h-BFFFh of a ROM header
+main | init_ram | block | ldir *10 | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | check_expanded_next | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | pri_subpos_next | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | chk_subpos | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | prn_text_char | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | prn_text_graph | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | curs2hl_mult_loop | add | add hl,bc | safe: row * width + name table, a VRAM address below 10000h
+main | curs2hl_mult_skip | add | add hl,bc | safe: row * width + name table, a VRAM address below 10000h
+main | chrgtr_lp | step | inc hl | limit: the caller's text must not include FFFFh
+main | callf | step | inc hl *3 | safe: the three bytes after RST 30h; HL holds all 32 bits of the return address (DDIR LW)
+main | chget_char | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | chput_continue_line | add | add hl,de | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+main | chput_esc_k | add | add hl,de | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+main | chput_esc_ll_loop_end | add | add hl,de | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+main | chput_esc_ll_loop_end | step | dec hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | chput_esc_ll_loop_end | block | lddr | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | chput_esc_m_loop_end | add | add hl,de | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+main | chput_esc_m_loop_end | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | chput_esc_m_loop_end | block | ldir | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | chput_copy_line_copy | add | add hl,bc *2 | safe: row * width + name table, a VRAM address below 10000h
+main | chput_restore_cursor_getpattern | add | add hl,de | safe: row * width + name table, a VRAM address below 10000h
+main | chput_restore_cursor_invert | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | chput_restore_cursor_invert | add | add hl,de | safe: row * width + name table, a VRAM address below 10000h
+main | inlin | add | add hl,de | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+main | inlin_insert_loop | add | add hl,de | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+main | gtstck | add | add hl,de | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+main | sel_stc1 | add | add hl,bc | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+main | lftq | step | inc hl *3 | safe: the queue header in the work area
+main | putq | step | inc hl *5, dec hl *3 | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | putq | add | add hl,bc | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+main | calc_queue_address | add | add hl,bc | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+main | getvc2_a | add | add hl,de | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+main | getvc2_loop | add | add hl,de | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+main | keyint_body | step | inc hl | fixed: xm_hl after INC of JIFFY
+main | clear_oldkey | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | key_in_lp | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | key_bit_next | step | inc hl, inc ix, inc de | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | put_key_fnk | add | add hl,de | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+main | put_key_fnk_lp | step | inc de | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | key_put_into_buf | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | print_error | block | otir | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | lp_clearmem | step | dec bc | safe: starts above 0 and ends at 0, never passes it
+main | lp_fontset | step | inc hl, dec bc | safe: starts above 0 and ends at 0, never passes it; HL walks the font in the BIOS
+main | lp_errprn | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | lp_strprn | step | inc de | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | vram_clear_lp | step | dec bc | safe: starts above 0 and ends at 0, never passes it
+both | select_subslot_lp | add | add hl,hl *2 | safe: a slot mask of 8 bits, shifted within HL
+both | select_subslot_next | add | add hl,bc | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+both | restore_subslot | add | add hl,bc | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+main | multiple_lp | step | dec de | fixed: DE = 0 (32 bits) in multiple_fin; it passes 0 when the caller gives 0
+main | multiple_lp | add | add hl,bc | fixed: xm_hl in multiple_fin
+main | chkram | stack | ld sp,hl | safe: the reset code sets the stack here; all 32 bits of HL were set
+main | callf | stack | pop of the return address | fixed: the return address is popped and pushed with DDIR LW
+main | subrom | stack | pop of the return address | safe: the caller of SUBROM pushed IX before its JP (MSX rule)
+main | inlin_break | stack | pop of the return address | fixed: a second POP drops the other half of the return address
+main | inlin_end | stack | pop of the return address | fixed: a second POP drops the other half of the return address
+main | joy_end | stack | pop of the return address | safe: nothing jumps to it (dead code of C-BIOS)
+both | calslt_restore | stack | pop of the return address | safe: CALSLT pushed DE and a 4-byte return address to here
+both | m_clprim | stack | pop of the return address | safe: the caller of CLPRIM pushed AF before its JP
+sub | chgmod_finish_lp | block | outi, otir *2 | safe: walks a table or text in the BIOS or the work area, below FFFFh
+sub | chgmod_finish_lp | step | inc hl *3 | safe: walks a table or text in the BIOS or the work area, below FFFFh
+sub | init_sc4_lp | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+sub | grpprt_sub | add | add hl,bc | fixed: xm_hl follows in GRPACX + 8
+sub | grpprt_out | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+sub | nvbxfl_lty | step | inc hl | fixed: xm_hl follows (difference + 1)
+sub | nvbxfl_ltx | step | inc hl | fixed: xm_hl follows (difference + 1)
+sub | iniplt_loop | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+sub | getplt | add | add hl,bc | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+sub | setplt | add | add hl,bc | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+sub | palette_vram | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+sub | exec_cmd | block | otir | safe: walks a table or text in the BIOS or the work area, below FFFFh
+sub | bltvm | step | inc hl *4 | limit: the caller's buffer must not include FFFFh
+sub | bltvm_next | step | inc hl | limit: the caller's buffer must not include FFFFh
+sub | bltmv | step | inc hl *4 | limit: the caller's buffer must not include FFFFh (read only, not run: no LMCM in the emulator)
+sub | bltmv_bit | step | inc hl | limit: the caller's buffer must not include FFFFh (read only, not run: no LMCM in the emulator)

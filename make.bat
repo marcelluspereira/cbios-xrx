@@ -5,25 +5,30 @@ rem    assembler: pasmo, tniasm or zds
 rem    target:    (none) = standard C-BIOS, ROMs in derived\bin
 rem               xrx    = XRX board (Z380 + V9958), ROMs in derived\xrx\bin
 rem               xrxram = the same, to run in SRAM (tools\ram_boot), in derived\xrxram\bin
+rem               xm     = as xrxram, in the Z380's Extended mode, in derived\xm\bin
 cd /d "%~dp0"
 IF %1.==pasmo. GOTO TARGET
 IF %1.==tniasm. GOTO TARGET
 IF %1.==zds. GOTO TARGET
 :NOOPT
-echo usage make.bat [pasmo or tniasm or zds] [xrx or xrxram]
+echo usage make.bat [pasmo or tniasm or zds] [xrx or xrxram or xm]
 exit /b 1
 
 :TARGET
 set CBIOS_XRX=NO
 set CBIOS_RAM=NO
+set CBIOS_XM=NO
 set CBIOS_OUT=derived
 IF %2.==. GOTO SETUP
 set CBIOS_XRX=YES
 set CBIOS_OUT=derived\xrx
 IF /I %2.==xrx. GOTO SETUP
-IF /I NOT %2.==xrxram. GOTO NOOPT
 set CBIOS_RAM=YES
 set CBIOS_OUT=derived\xrxram
+IF /I %2.==xrxram. GOTO SETUP
+IF /I NOT %2.==xm. GOTO NOOPT
+set CBIOS_XM=YES
+set CBIOS_OUT=derived\xm
 
 :SETUP
 mkdir derived\asm 2> NUL
@@ -34,7 +39,7 @@ set /p CBIOS_VER=<version.txt
 echo   db "C-BIOS %CBIOS_VER%      cbios.sf.net"> derived\asm\version.asm
 echo TARGET_XRX:     equ     %CBIOS_XRX%> derived\asm\options.asm
 echo RAM_BUILD:      equ     %CBIOS_RAM%>> derived\asm\options.asm
-echo XM_BUILD:       equ     NO>> derived\asm\options.asm
+echo XM_BUILD:       equ     %CBIOS_XM%>> derived\asm\options.asm
 
 IF %1.==pasmo. call :FINDPASMO
 IF NOT %1.==zds. GOTO ASM

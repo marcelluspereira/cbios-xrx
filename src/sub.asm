@@ -460,6 +460,9 @@ MODEL_MSX:      equ     MODEL_SUBROM
                 include "util.asm"
                 include "debug.asm"
                 include "slot.asm"
+        IF XM_BUILD = YES
+                include "xm.asm"
+        ENDIF
                 include "video.asm"
 
 ;-------------------------------------
@@ -503,6 +506,9 @@ grpprt_sub:
                 ld      (DX),HL
                 ld      bc,8
                 add     hl,bc
+        IF XM_BUILD = YES
+                call    xm_hl
+        ENDIF
                 ld      (GRPACX),hl
 
                 ld      a,(ACPAGE)
@@ -703,6 +709,9 @@ nvbxfl_lty:
                 and     a
                 sbc     hl,de
                 inc     hl
+        IF XM_BUILD = YES
+                call    xm_hl
+        ENDIF
                 ld      (NY),hl
 
                 ld      a,(ACPAGE)
@@ -720,6 +729,9 @@ nvbxfl_ltx:
                 and     a
                 sbc     hl,de
                 inc     hl
+        IF XM_BUILD = YES
+                call    xm_hl
+        ENDIF
                 ld      (NX),hl
                 ld      (DX),de
 
@@ -805,7 +817,11 @@ setpag_skip_setrg6:
 setpag_skip_shift:
                 xor     a
                 ld      hl,(ATRBAS)
+        IF XM_BUILD = YES
+                db      $ED,$87         ; ADDW HL,HL: carry from bit 15
+        ELSE
                 add     hl,hl
+        ENDIF
                 adc     a,a
                 or      c
                 ld      l,a
