@@ -9,14 +9,20 @@ PACKAGE_NAME:=cbios
 VERSION:=$(shell cat version.txt)
 PACKAGE_FULL:=$(PACKAGE_NAME)-$(VERSION)a
 
-# Select the target: empty for the standard C-BIOS, xrx for the XRX board.
+# Select the target: empty for the standard C-BIOS, xrx for the XRX board,
+# xrxram for the XRX board with the BIOS in SRAM (tools/ram_boot).
 TARGET?=
-ifeq ($(TARGET),xrx)
-OUT:=derived/xrx
+ifneq ($(filter xrx xrxram,$(TARGET)),)
+OUT:=derived/$(TARGET)
 OPTIONS:=TARGET_XRX: equ YES
 else
 OUT:=derived
 OPTIONS:=TARGET_XRX: equ NO
+endif
+ifeq ($(TARGET),xrxram)
+RAM_BUILD:=YES
+else
+RAM_BUILD:=NO
 endif
 OPTIONS_FILE:=derived/asm/options.asm
 
@@ -30,6 +36,9 @@ ROMS:=main_msx1 main_msx1_eu main_msx1_jp main_msx1_br \
 ifeq ($(TARGET),xrx)
 # The board has a V9958, and cannot map the logo ROM.
 ROMS:=main_msx2+ main_msx2+_eu main_msx2+_jp main_msx2+_br sub music disk basic
+endif
+ifeq ($(TARGET),xrxram)
+ROMS:=main_msx2+ sub
 endif
 ROMS_FULLPATH:=$(ROMS:%=$(OUT)/bin/cbios_%.rom)
 
@@ -71,7 +80,7 @@ $(VERSION_FILE): version.txt
 	@echo '  db $(TITLE)' > $@
 
 # Written on every run, but it only changes (and rebuilds the ROMs) with the target.
-$(shell mkdir -p derived/asm ; printf '%s\nXM_BUILD: equ NO\n' '$(OPTIONS)' > $(OPTIONS_FILE).new ; \
+$(shell mkdir -p derived/asm ; printf '%s\nRAM_BUILD: equ $(RAM_BUILD)\nXM_BUILD: equ NO\n' '$(OPTIONS)' > $(OPTIONS_FILE).new ; \
 	cmp -s $(OPTIONS_FILE).new $(OPTIONS_FILE) || cp $(OPTIONS_FILE).new $(OPTIONS_FILE) ; rm -f $(OPTIONS_FILE).new)
 
 $(ROMS_FULLPATH): $(OUT)/bin/cbios_%.rom: vdep/%.asm

@@ -27,10 +27,12 @@ if ($official.Count -ne 19) { throw "official_0.29a.sha256: 19 ROMs expected" }
 if (-not $NoZds) {
     Build zds "";    Compare-Roms $official (Get-Hashes "derived\bin") "standard, ZDS = official 0.29a"
     Build zds xrx;   $zds = Get-Hashes "derived\xrx\bin"
+    Build zds xrxram; $zdsram = Get-Hashes "derived\xrxram\bin"
 }
 Build pasmo "";      Compare-Roms $official (Get-Hashes "derived\bin") "standard, pasmo = official 0.29a"
 Build pasmo xrx;     $xrx = Get-Hashes "derived\xrx\bin"
-if (-not $NoZds) { Compare-Roms $zds $xrx "XRX, pasmo = ZDS" }
+Build pasmo xrxram;  $ram = Get-Hashes "derived\xrxram\bin"
+if (-not $NoZds) { Compare-Roms $zds $xrx "XRX, pasmo = ZDS"; Compare-Roms $zdsram $ram "XRX in SRAM, pasmo = ZDS" }
 $std = Get-Hashes "derived\bin"
 if ($std["cbios_main_msx2+.rom"] -eq $xrx["cbios_main_msx2+.rom"]) { Write-Host "BAD  the XRX build is the standard one"; $bad++ }
 exit $bad

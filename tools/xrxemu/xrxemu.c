@@ -12,7 +12,10 @@
  *     --movie <n> <pfx>  write the picture every n frames, as <pfx><frame>.ppm
  *     --ram <file>       write the 4 MB RAM at the end
  *     --reset <file>     start with the RAM of an earlier --ram above 64 KB, as after the reset button
- *     --text <file>      write the TEXT 1 screen (40 x 24) at the end
+ *     --text <file>      write the text screen (40 or 32 x 24) at the end
+ *     --slot0 <file>     the flash BIOS in slot 0 (32 KB; its byte 002Dh reads 4, as on the board)
+ *     --slot31 <file>    the flash Sub-ROM in slot 3-1 (16 KB)
+ *     --cart <file>      a cartridge in slot 1, from 4000h (16 or 32 KB)
  *     --trace            print every instruction's address and registers (slow)
  *     --ktrace <file> <pc> <rp> <hi>  the XRX kernel's dispatch trace (hex addresses from kernel.sym):
  *                        at each pc (trace_pt) one record as refvm's trace.bin: CFA = HL, IP = BC, SP,
@@ -51,6 +54,9 @@
  *                        counted too (data, register)
  *     --joynoise         PSG register 14 returns changing bits, like the XRX's joystick ports with nothing connected (74HCT157 inputs without pull-ups)
  *
+ * A program that puts its own BIOS at 0000h (tools/ram_boot) ends DOS: from then on no entry point is
+ * done in C, and PC 0 is not the end.
+ *
  * Extended mode (XM): the PC has all its bits, DOS and the BIOS are gone (no entry point is done in C,
  * PC 0 is not the end), and an undefined opcode traps to 00000000h as on the CPU.
  *
@@ -78,6 +84,7 @@ extern void z380_exception_extint(x80_state_t *, int, int, void *);
 static uint8_t ram[MB4];
 static uint8_t segs[4] = {3, 2, 1, 0}, slots = 0xFF, subslots = 0;     /* the board's registers */
 static bool cpld_new, trace, done, joynoise;
+static uint8_t rom0[0x8000], rom31[0x4000], cart[0x8000];               /* --slot0, --slot31, --cart */
 static int exit_code;
 static long frame, instr, ipf = 60000, max_frames = 1000000;
 static const char *dir = ".";
@@ -194,8 +201,13 @@ static uint8_t rd(x80_state_t *c, address_t a)
 		return ~subslots;
 	}
 	int32_t p = phys(a);
-	if (p < 0)
-		return a == 0x2D && page_slot(0) == 0 ? 4 : 0xFF;
+	if (p < 0) {
+		int g = a >> 14, s = page_slot(g);
+		if (s == 0) return a == 0x2D ? 4 : rom0[a & 0x7FFF];    /* slot 0 repeats at 8000h */
+		if (s == 1) return g == 1 || g == 2 ? cart[a - 0x4000] : 0xFF;
+		if (s == 3 && page_sub(g) == 1 && g == 0) return rom31[a];
+		return 0xFF;
+	}
 	return ram[p];
 }
 
@@ -348,8 +360,10 @@ static void vdp_cmd(void)
 
 static void vdp_reg(int r, uint8_t v)
 {
-	if ((r > 23 && r < 32) || r > 46)
-		die("write to VDP register %d: not a V9938 register", r);
+	if ((r > 27 && r < 32) || r > 46)
+		die("write to VDP register %d: not a V9958 register", r);
+	if (r >= 25 && r <= 27 && v)
+		die("VDP register %d = %02X: the V9958's functions are not in this model", r, v);
 	vreg[r] = v;
 	if (r == 16) psecond = false;
 	if (r == 44 && vc.busy) cmd_byte(v);
@@ -402,7 +416,7 @@ static uint8_t vdp_in(int p)
 		vsecond = false;
 		v = s < 10 ? vstat[s] : 0xFF;
 		if (s == 0) vstat[0] &= 0x7F;
-		if (s == 1) v = 0;              /* V9938 */
+		if (s == 1) v = 4;              /* V9958 */
 		if (s == 2) v = (v & 0x10) | 0x0C | (vc.busy ? 0x81 : 0x80) | (instr % ipf < ipf / 5 ? 0x40 : 0);
 		if (s == 7 && vc.busy) die("LMCM not in this model");
 	}
@@ -714,10 +728,11 @@ static void ktrace_rec(void)
 }
 
 /* DOS and BIOS entry points done in C; true if one was */
+static bool own_bios(void) { return ram[3 * 0x4000] != 0xC3; }      /* DOS has a JP at 0000h */
 static bool hook(void)
 {
 	uint32_t pc = cpu.pc & 0xFFFF;
-	if (IN_XM) return false;
+	if (IN_XM || own_bios()) return false;
 	if (pc >= 0xC000) {
 		if (segs[3] != 0 || page_slot(3) != 3 || page_sub(3) != 0) return false;
 		if (pc == H_BDOS) bdos();
@@ -910,8 +925,16 @@ static void ft_test(int i)
 	cpu = c1;
 }
 
+static void load_rom(const char *f, uint8_t *to, size_t size)
+{
+	FILE *i = fopen(f, "rb");
+	if (!i || !fread(to, 1, size, i)) die("can't read %s", f);
+	fclose(i);
+}
+
 int main(int argc, char **argv)
 {
+	memset(rom0, 0xFF, sizeof rom0), memset(rom31, 0xFF, sizeof rom31), memset(cart, 0xFF, sizeof cart);
 	int i, n_shot = 0;
 	long movie_every = 0;
 	const char *movie_pfx = "";
@@ -929,6 +952,9 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--shot")) { shots[n_shot].f = atol(argv[++i]); shots[n_shot++].name = argv[++i]; }
 		else if (!strcmp(argv[i], "--reset")) resetfile = argv[++i];
 		else if (!strcmp(argv[i], "--text")) textfile = argv[++i];
+		else if (!strcmp(argv[i], "--slot0")) load_rom(argv[++i], rom0, sizeof rom0);
+		else if (!strcmp(argv[i], "--slot31")) load_rom(argv[++i], rom31, sizeof rom31);
+		else if (!strcmp(argv[i], "--cart")) load_rom(argv[++i], cart, sizeof cart);
 		else if (!strcmp(argv[i], "--trace")) trace = true;
 		else if (!strcmp(argv[i], "--joynoise")) joynoise = true;
 		else if (!strcmp(argv[i], "--vidsim")) vs_dirty = strtoul(argv[++i], NULL, 16);
@@ -1013,7 +1039,7 @@ int main(int argc, char **argv)
 			}
 		}
 		uint32_t old = IN_XM ? cpu.pc : cpu.pc & 0xFFFF;
-		if (old == 0 && !IN_XM) { done = true; break; }
+		if (old == 0 && !IN_XM && !own_bios()) { done = true; break; }
 		if (hook()) continue;
 		for (i = 0; i < ft_n; i++)
 			if (old == ft[i].pc && (ft[i].start || ft[i].tok_at || (cpu.de & 0xFFFF) == ((ft[i].cfa + 1) & 0xFFFF))) break;
@@ -1059,10 +1085,11 @@ int main(int argc, char **argv)
 	if (textfile) {
 		FILE *o = fopen(textfile, "w");
 		if (!o) die("can't write %s", textfile);
-		for (int k = 0; k < 960; k++) {
+		int width = vreg[1] & 0x10 ? 40 : 32;
+		for (int k = 0; k < 24 * width; k++) {
 			int ch = vram[(vreg[2] & 0x7F) << 10 | k];
 			fputc(ch < 32 || ch > 126 ? '~' : ch, o);
-			if (k % 40 == 39) fputc('\n', o);
+			if (k % width == width - 1) fputc('\n', o);
 		}
 		fclose(o);
 	}

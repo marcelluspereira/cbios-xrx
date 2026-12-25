@@ -120,11 +120,20 @@ LOCAL_BASIC_US  equ     $01
 YES:            equ     1
 NO:             equ     0
 
-; BUILD OPTIONS (TARGET_XRX, XM_BUILD: YES or NO), written by the build.
+; BUILD OPTIONS (TARGET_XRX, RAM_BUILD, XM_BUILD: YES or NO), written by the build.
                 include "../derived/asm/options.asm"
 
 ; XRX: bits always set in the first value of VDP R#9: interlace and S0, for a
 ; standard video line. Programs can still change R#9.
 R9_XRX:         equ     $18
+
+; RAM_BUILD: the BIOS runs in RAM, put there by a loader (tools/ram_boot). The
+; main BIOS is in mapper segments 3 and 2 (pages 0 and 1), the Sub-ROM in
+; segment 15. A call to the Sub-ROM swaps the segment in page 0. SUB_SLOT is
+; only its name: that slot holds the flash Sub-ROM, which is not used.
+BIOS_SLOT:      equ     $83
+BIOS_SEG:       equ     3
+SUB_SLOT:       equ     $87
+SUB_SEG:        equ     15
 
 ; vim:ts=8:expandtab:filetype=z8a:syntax=z8a:

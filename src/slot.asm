@@ -7,6 +7,50 @@
 ;          Interrupts disabled.
 ; Changes: F, C, DE
 rdslt:
+        IF RAM_BUILD = YES
+        IF MODEL_MSX = MODEL_SUBROM
+                ; The main BIOS is hidden now: let its RDSLT do it.
+                push    ix
+                push    iy
+                ld      ix,$000C
+                ld      iy,BIOS_SLOT*256
+                call    calslt
+                pop     iy
+                pop     ix
+                ret
+        ELSE
+                ; This BIOS runs in page 0 of slot 3-0, so the other subslots
+                ; of slot 3 can't be selected there. 3-1 is the Sub-ROM; 3-2
+                ; and 3-3 have nothing in page 0.
+                ld      d,a
+                ld      a,h
+                and     $C0
+                jr      nz,rdslt_go
+                ld      a,d
+                and     $8F
+                cp      SUB_SLOT
+                jr      z,rdslt_sub
+                cp      $8B
+                jr      z,rdslt_none
+                cp      $8F
+                jr      nz,rdslt_go
+rdslt_none:
+                di
+                ld      a,$FF
+                ret
+rdslt_sub:
+                push    ix
+                push    iy
+                ld      ix,$0010        ; the Sub-ROM's LD A,(HL); OR A; RET
+                ld      iy,SUB_SLOT*256
+                call    calslt
+                pop     iy
+                pop     ix
+                ret
+rdslt_go:
+                ld      a,d
+        ENDIF
+        ENDIF
                 push    bc
                 push    hl
                 push    af
@@ -72,6 +116,26 @@ rdsft_lp:
 ; Output:  Interrupts disabled.
 ; Changes: AF, BC, D
 wrslt:
+        IF RAM_BUILD = YES
+                ; Page 0 of slots 3-1 to 3-3: nothing to write to (see RDSLT).
+                ld      d,a
+                ld      a,h
+                and     $C0
+                jr      nz,wrslt_go
+                ld      a,d
+                and     $8F
+                cp      SUB_SLOT
+                jr      z,wrslt_none
+                cp      $8B
+                jr      z,wrslt_none
+                cp      $8F
+                jr      nz,wrslt_go
+wrslt_none:
+                di
+                ret
+wrslt_go:
+                ld      a,d
+        ENDIF
                 push    hl
                 ld      d,a             ; D = slot ID
                 push    de
@@ -125,6 +189,25 @@ wrslt:
 calslt:
                 ex      af,af'
                 exx
+        IF RAM_BUILD = YES
+                ; Page 0 of the main BIOS or of the Sub-ROM: swap the segment.
+                push    ix
+                pop     af              ; A = high byte call address
+                and     $C0
+                jr      nz,calslt_slot
+                push    iy
+                pop     af              ; A = slot ID
+                ld      b,BIOS_SEG
+                cp      BIOS_SLOT
+                jr      z,calslt_seg
+                ld      b,SUB_SEG
+                cp      SUB_SLOT
+                jr      nz,calslt_slot
+calslt_seg:
+                di
+                jp      xrx_seg
+calslt_slot:
+        ENDIF
 
 ; Select secondary slot of target:
 ; Note: This approach fails if target is in page 0 of slot 0.1, 0.2 or 0.3.
@@ -266,7 +349,13 @@ ssl_dup_lp:
 
                 in      a,(PSL_STAT)
                 ld      l,a
+        IF TARGET_XRX = YES
+                ; Change page 3 only. (With $C0, pages 0-2 become slot 0 for a
+                ; moment, and page 3 is wrong unless it is slot 0 or equal.)
+                and     $3F
+        ELSE
                 and     $C0
+        ENDIF
                 or      h
                 out     (PSL_STAT),a
         IF TARGET_XRX = YES
@@ -480,6 +569,35 @@ m_xrx_rw_jr:
                 ld      (hl),e
                 jr      m_xrx_rw_jr
 m_xrx_rw_end:
+
+        IF RAM_BUILD = YES
+; Call IX with segment B in page 0. In page 3, in the BASIC line buffer (KBUF).
+; Called with DI and the registers of the call in the alternative set.
+xrx_seg:        equ     $F530
+xrx_cur:        equ     $F558           ; the segment in page 0 now
+
+m_xrx_seg:
+                ld      a,(xrx_cur)
+                push    af
+                ld      a,b
+                ld      (xrx_cur),a
+                out     (MAP_REG1),a
+                in      a,(PSL_STAT)    ; wait for the OUT
+                ex      af,af'
+                exx
+                call    cl_jp
+                ex      af,af'
+                exx
+                di
+                pop     af
+                ld      (xrx_cur),a
+                out     (MAP_REG1),a
+                in      a,(PSL_STAT)
+                ex      af,af'
+                exx
+                ret
+m_xrx_seg_end:
+        ENDIF
         ELSE
 m_rdprim:
                 out     (PSL_STAT),a

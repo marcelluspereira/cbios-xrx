@@ -678,6 +678,17 @@ chkram:
                 inc     a
                 out     (MAP_REG1),a
 
+        IF RAM_BUILD = YES
+                ; Searching for RAM would erase this BIOS: use fixed slots.
+                ld      a,$FF
+                out     (PSL_STAT),a
+                in      a,(PSL_STAT)
+                xor     a
+                ld      (SSL_REGS),a
+                exx
+                ld      hl,$8000        ; start of the free memory
+                exx
+        ELSE
                 ; Select the longest contiguous memory area for pages 3 and 2.
                 ld      hl,$FFFF        ; Keep the current best values in the
                 exx                     ; alternative register set (HL and BC).
@@ -769,6 +780,7 @@ chkram_select:
                 ld      (SSL_REGS),a
                 ; HL contains the start of the memory area (for BOTTOM variable).
                 exx
+        ENDIF
 
 ;----------------------
 ; User interface
@@ -780,6 +792,11 @@ chkram_select:
                 call    init_ram
 
                 call    check_expanded
+        IF RAM_BUILD = YES
+                ld      a,BIOS_SLOT
+                ld      (EXPTBL),a
+                ld      (CGPNT),a
+        ENDIF
         IF VDP != TMS99X8
                 call    chksubpos
         ENDIF
@@ -920,8 +937,15 @@ search_roms:
                 ldir
 
                 ; Search for ROMs.
+        IF RAM_BUILD = YES
+                ; Only the cartridge slots, 1 and 2: the ROMs in slot 3 (the
+                ; Nextor kernel) would use the RAM this BIOS is in.
+                ld      hl,EXPTBL+1
+                ld      a,1             ; A = input for RDSLT
+        ELSE
                 ld      hl,EXPTBL
                 xor     a               ; A = input for RDSLT
+        ENDIF
 search_roms_lp:
                 push    hl
                 or      (hl)
@@ -943,7 +967,17 @@ search_roms_next_slot:
                 inc     hl
                 inc     a
                 and     $03
+        IF RAM_BUILD = YES
+                cp      3
                 jr      nz,search_roms_lp
+                ; A program the loader left in RAM, with a ROM header.
+                ld      a,BIOS_SLOT
+                ld      hl,$8000
+                call    search_roms_check
+                call    z,search_roms_init
+        ELSE
+                jr      nz,search_roms_lp
+        ENDIF
                 ret
 
                 ; Helper routine to read two bytes from a given slot.
@@ -1194,6 +1228,14 @@ init_ram:
                 ld      de,xrx_rw
                 ld      bc,m_xrx_rw_end-m_xrx_rw
                 ldir
+        IF RAM_BUILD = YES
+                ld      hl,m_xrx_seg
+                ld      de,xrx_seg
+                ld      bc,m_xrx_seg_end-m_xrx_seg
+                ldir
+                ld      a,BIOS_SEG
+                ld      (xrx_cur),a
+        ENDIF
         ENDIF
 
 ; Initialize table of screen 0
@@ -1357,6 +1399,12 @@ check_expanded_next:
 ;Detect position of subrom
 chkslz:
 chksubpos:
+        IF RAM_BUILD = YES
+                ld      a,SUB_SLOT
+                ld      (EXBRSA),a
+                scf
+                ret
+        ENDIF
 
                 ld      bc,$0400
                 ld      hl,EXPTBL

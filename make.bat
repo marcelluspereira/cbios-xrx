@@ -4,21 +4,26 @@ rem  make.bat assembler [target]      see doc\building.txt
 rem    assembler: pasmo, tniasm or zds
 rem    target:    (none) = standard C-BIOS, ROMs in derived\bin
 rem               xrx    = XRX board (Z380 + V9958), ROMs in derived\xrx\bin
+rem               xrxram = the same, to run in SRAM (tools\ram_boot), in derived\xrxram\bin
 cd /d "%~dp0"
 IF %1.==pasmo. GOTO TARGET
 IF %1.==tniasm. GOTO TARGET
 IF %1.==zds. GOTO TARGET
 :NOOPT
-echo usage make.bat [pasmo or tniasm or zds] [xrx]
+echo usage make.bat [pasmo or tniasm or zds] [xrx or xrxram]
 exit /b 1
 
 :TARGET
 set CBIOS_XRX=NO
+set CBIOS_RAM=NO
 set CBIOS_OUT=derived
 IF %2.==. GOTO SETUP
-IF /I NOT %2.==xrx. GOTO NOOPT
 set CBIOS_XRX=YES
 set CBIOS_OUT=derived\xrx
+IF /I %2.==xrx. GOTO SETUP
+IF /I NOT %2.==xrxram. GOTO NOOPT
+set CBIOS_RAM=YES
+set CBIOS_OUT=derived\xrxram
 
 :SETUP
 mkdir derived\asm 2> NUL
@@ -28,6 +33,7 @@ rem -- TODO: get the SVN version of Changelog into version.asm
 set /p CBIOS_VER=<version.txt
 echo   db "C-BIOS %CBIOS_VER%      cbios.sf.net"> derived\asm\version.asm
 echo TARGET_XRX:     equ     %CBIOS_XRX%> derived\asm\options.asm
+echo RAM_BUILD:      equ     %CBIOS_RAM%>> derived\asm\options.asm
 echo XM_BUILD:       equ     NO>> derived\asm\options.asm
 
 IF %1.==pasmo. call :FINDPASMO
@@ -40,6 +46,7 @@ IF ERRORLEVEL 1 exit /b 1
 :ASM
 set CBIOS_FAILED=
 cd src
+IF %CBIOS_RAM%==YES GOTO ROMS_RAM
 IF %CBIOS_XRX%==YES GOTO ROMS_XRX
 FOR %%i IN (main_msx1;main_msx2;main_msx2+) DO call :ROM %%i %1
 FOR %%i IN (basic;sub;music;disk;logo_msx1;logo_msx2;logo_msx2+) DO call :ROM %%i %1
@@ -51,6 +58,9 @@ GOTO END
 rem -- the board has a V9958
 FOR %%i IN (main_msx2+;main_msx2+_eu;main_msx2+_jp;main_msx2+_br) DO call :ROM %%i %1
 FOR %%i IN (basic;sub;music;disk) DO call :ROM %%i %1
+GOTO END
+:ROMS_RAM
+FOR %%i IN (main_msx2+;sub) DO call :ROM %%i %1
 :END
 cd ..
 IF NOT "%CBIOS_FAILED%"=="" echo FAILED:%CBIOS_FAILED%

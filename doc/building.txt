@@ -31,6 +31,13 @@ Without it, the ROMs are the official C-BIOS 0.29a ones, byte for byte. To
 check this, on Windows:
   powershell -ExecutionPolicy Bypass -File tools\check_build.ps1
 
+Running the XRX build from SRAM, without flashing it:
+  make.bat pasmo xrxram
+  powershell -ExecutionPolicy Bypass -File tools\ram_boot\build.ps1
+The first builds with the option RAM_BUILD as well (derived/xrxram/bin). The
+second needs sjasmplus and makes derived/ram_boot/RAMBOOT.COM: run it from
+Nextor. It starts the BIOS and a test; RESET goes back to Nextor.
+
 The produced ROM files are located in the directory "derived/bin", which will
 be automatically created. You can find symbol listings in "derived/lst", they
 are useful for debugging.
