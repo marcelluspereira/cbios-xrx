@@ -1,6 +1,6 @@
 ; Penguin Adrift: a screen saver for the XRX in the Z380's Extended mode. A penguin lives on an ice floe in a warm sea;
 ; small scenes follow each other, by day and by night. Start: XMBOOT ADRIFT.XM. Build: build.ps1 here.
-;   1-8 a scene   SPACE the next one   S sound on/off   T timing on/off   ESC end
+;   0-9 a scene   SPACE the next one   S sound on/off   T timing on/off   ESC end
 ;
 ; SCREEN 5, page 0, written by the CPU only: no VDP commands (on the present board those to pages 0-1 also write to
 ; pages 2-3) and no sprites. Pictures and scenes are ready in memory (art.py). A step, 10 times a second:
@@ -138,9 +138,9 @@ keys:   call CHSNS
         ret z
         cp ' '
         jr z,.next
-        cp '1'
+        cp '0'
         jr c,.no
-        cp '9'
+        cp '9' + 1
         jr c,.scene
         and 0DFh
         ld hl,timing
@@ -154,20 +154,27 @@ keys:   call CHSNS
         ld (hl),a
         call GICINI
         jr .no
-.scene: sub '1' - S_FISHING     ; 1-8: the scenes from fishing on
+.scene: sub '0'
+        ld b,a
+        add a,a
+        add a,b
+        LDL_DE 0
+        ld e,a
+        LDL_HL digits
+        add hl,de
+        ld a,(hl)
+        inc hl
+        ld b,(hl)
+        inc hl
+        ld c,(hl)
+        LDL_HL 0
         ld (story),a
-        ld b,0                  ; its time of day
-        cp S_SLEEP
-        jr c,.day
-        ld b,32
-.day:   push af
+        push af
+        ld a,c
+        ld (hour),a
         ld a,b
         ld (palto),a
         ld (palnow),a
-        rrca                    ; the hour that fits: 0, or 4 for the night
-        rrca
-        rrca
-        ld (hour),a
         XCALL palette
         pop af
         XCALL setscene
@@ -178,7 +185,11 @@ keys:   call CHSNS
 .no:    or a
         ret
 
-; ---- which scene now? Idle between two stories. A day: 0-2 day, 3 sunset, 4-5 night, 6 morning ----
+; keys 0-9: the scene, its colours, the hour that follows
+digits: db S_VISIT,48,0, S_FISHING,0,0, S_MEDITATION,0,0, S_SNOW,0,0, S_WHALES,0,0, S_MAIL,0,0, S_DIVE,0,0
+        db S_SLEEP,32,5, S_WISHING,32,6, S_HIDING,0,0
+
+; ---- which scene now? Idle between two stories. A day: 0-2 day, 3 sunset, 4 sleep, 5 the wish, 6 the visit ----
 advance: ld hl,(left)
         ld a,h
         or l
@@ -196,8 +207,8 @@ choose: ld a,(scene)
 .h:     ld hl,palto
         ld (hl),48
         cp 6
-        ld a,S_IDLE
-        jr z,setscene           ; the morning: only idle
+        ld a,S_VISIT            ; the morning after the wish
+        jr z,.story
         ld a,(hour)
         dec a
         cp 3
@@ -510,39 +521,50 @@ restore: ld b,212
 draw:   ld hl,NEW
         ld a,(count)
 .actor: push af
-        ld e,(hl)
+        LDL_DE BUFFER << 16
+        ld e,(hl)               ; the place in the buffer
         inc hl
         ld d,(hl)
         inc hl
         push hl
-        push de                 ; the place in the buffer
-        DDIR_LW
-        LDW_DE_iHL
-        LDL_HL BUFFER << 16
-        pop hl
-        ld a,(de)
-        ld b,a                  ; width
-        inc de
-        ld a,(de)
-        ld c,a                  ; height
-        inc de
+        DDIR_LW                 ; LD HL,(HL), 32 bits: the picture; see art.py
+        LDW_HL_iHL
+        inc hl
+        ld b,(hl)               ; height
+        inc hl
 .row:   push bc
-        push hl
-.byte:  ld a,(de)               ; mask
-        inc de
-        and (hl)
+        push de
+.part:  ld a,(hl)
+        inc hl
+        or a
+        jr z,.end
+        cp 80h
+        jr nc,.copy
+        cp 40h
+        jr nc,.mask
+        add a,e                 ; skip
+        ld e,a
+        jr .part
+.copy:  and 7Fh
         ld c,a
-        ld a,(de)
-        inc de
-        or c
-        ld (hl),a
-        inc l
+        ld b,0
+        ldir
+        jr .part
+.mask:  and 3Fh
+        ld b,a
+.byte:  ld a,(de)
+        and (hl)
+        inc hl
+        or (hl)
+        inc hl
+        ld (de),a
+        inc e
         djnz .byte
-        pop hl
-        inc h
+        jr .part
+.end:   pop de
+        inc d
         pop bc
-        dec c
-        jr nz,.row
+        djnz .row
         LDL_HL 0
         pop hl
         ld de,4

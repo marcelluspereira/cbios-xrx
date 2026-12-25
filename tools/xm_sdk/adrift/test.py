@@ -32,12 +32,13 @@ if __name__ == '__main__':
     for l in open(R + 'xm_sdk/adrift_art.inc'):
         if l.startswith('PALS'): art.PALS_AT = int(l.split()[2][:-1], 16)
     T0 = 500; jobs = [('silent', '%d s\n%d 1\n' % (T0, T0 + 30), T0 + 500), ('opening', '', T0 + 200), ('end', '%d esc\n' % (T0 + 100), T0 + 200), ('timing', '%d t\n' % T0, T0 + 200)]
-    for k in range(1, 9):
-        for m in 300, 700, 1100: jobs.append(('scene%d_%d' % (k, m), '%d %d\n' % (T0, k), T0 + m))
+    for k in range(10):
+        for m in (300, 700, 1100) + ((1500, 2000) if k == 9 else tuple(range(1500, 5200, 600)) if k == 0 else ()): jobs.append(('scene%d_%d' % (k, m), '%d %d\n' % (T0, k), T0 + m))
     jobs += [('whole_day_%d' % n, ''.join('%d space\n' % (T0 + 200 * i) for i in range(n)), T0 + 200 * n) for n in (9, 14, 19)] + [('alone_%d' % n, '', n) for n in (3500, 6000)]
-    bad = 0
+    jobs.append(('after_the_wish', '%d 8\n%d space\n' % (T0, T0 + 200), T0 + 500)); bad = 0
     with ThreadPoolExecutor(max(1, (os.cpu_count() or 2) - 2)) as ex:
         for f in [ex.submit(run, *j) for j in jobs]:
             n, e, i = f.result()
+            if n == 'after_the_wish' and not e and i['scene'] != art.SCENES.index(art.visit): e = 'the visit does not follow'
             print('BAD ' if e else 'ok  ', n, i or '', '%s dots differ' % e if isinstance(e, int) and e else e or ''); bad += bool(e)
     sys.exit(bad > 0)

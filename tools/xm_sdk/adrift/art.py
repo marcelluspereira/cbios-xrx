@@ -2,7 +2,8 @@
 """Penguin Adrift: draws all pictures, plans all scenes, and writes derived/xm_sdk/adrift_art.bin (for 050000h) and
 adrift_art.inc. Needs numpy and the BIOS of "make.bat pasmo xm" (for its font).  art.py [folder] : also pictures there.
 
-A picture for the player: width in bytes, height, then for each byte of the screen a mask (AND) and data (OR).
+A picture for the player: width in bytes, height, then for each row: 1-3Fh = skip so many bytes; 40h + n = n times a
+mask (AND) and data (OR); 80h + n = n bytes to copy; 0 = the end of the row.
 Even and odd X need different ones; only those in use are kept. A scene is a list of steps, 10 a second: number of actors, sound, then 6 bytes
 for each actor: place in the player's buffer (2), linear address of the picture (3), 0. The buffer has 256 bytes a
 row; the screen begins at column 64 of row 16, so an actor may lie outside it. Nothing uses nnFFFFh."""
@@ -22,10 +23,10 @@ rom = open(R + 'xm/bin/cbios_main_msx2+.rom', 'rb').read(); FONT = rom[4] | rom[
 
 class Pic:                                      # (0,0) is in the middle; -1 = transparent
     N = 160
-    def __init__(s): s.a = np.full((2 * s.N, 2 * s.N), -1, np.int8); s.tilt = 0; s.sy = 1; s.at = (0, 0)
+    def __init__(s): s.a = np.full((2 * s.N, 2 * s.N), -1, np.int8); s.tilt = 0; s.sy = 1; s.k = 1; s.at = (0, 0)
     def put(s, c, inside):
         y, x = np.mgrid[-s.N:s.N, -s.N:s.N] + .5
-        x, y = x - s.at[0], y - s.at[1]; k, n = math.cos(math.radians(s.tilt)), math.sin(math.radians(s.tilt))
+        x, y = (x - s.at[0]) / s.k, (y - s.at[1]) / s.k; k, n = math.cos(math.radians(s.tilt)), math.sin(math.radians(s.tilt))
         s.a[inside(x * k + y * n, (y * k - x * n) / s.sy)] = c; return s
     def ell(s, c, cx, cy, rx, ry, turn=0):
         k, n = math.cos(math.radians(turn)), math.sin(math.radians(turn))
@@ -68,6 +69,13 @@ def store(d):                                   # inside one 64 KB, not on its l
     if len(blob) & 1: blob.append(0)
     if (len(blob) & 0xFFFF) + len(d) > 0xFFFF: blob.extend(bytes(0x10000 - (len(blob) & 0xFFFF)))
     a = BASE + len(blob); blob.extend(d); return a
+def pack(m, d):                                 # a row
+    kind = [2 if v == 0 else 0 if v == 255 else 1 for v in m]; r = b''; i = 0
+    while i < len(m) and any(kind[i:]):
+        j = i
+        while j < len(m) and kind[j] == kind[i]: j += 1
+        r += bytes([(0, 0x40, 0x80)[kind[i]] + j - i]) + (b'' if not kind[i] else bytes(d[i:j].tolist()) if kind[i] == 2 else bytes(v for x in zip(m[i:j].tolist(), d[i:j].tolist()) for v in x)); i = j
+    return r + b'\0'
 class Sprite:
     def __init__(s, p):
         ys, xs = np.nonzero(p.a >= 0); x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
@@ -77,7 +85,7 @@ class Sprite:
         if odd not in s.v:
             b = np.pad(a, ((0, 0), (odd, (a.shape[1] + odd) & 1)), constant_values=-1); l, r = b[:, ::2], b[:, 1::2]
             m = np.where(l < 0, 0xF0, 0) | np.where(r < 0, 15, 0); d = np.where(l < 0, 0, l) * 16 | np.where(r < 0, 0, r)
-            s.v[odd] = store(bytes([m.shape[1], s.h]) + np.stack([m, d], 2).astype(np.uint8).tobytes()), m.shape[1]
+            s.v[odd] = store(bytes([m.shape[1], s.h]) + b''.join(map(pack, m.astype(np.uint8), d.astype(np.uint8)))), m.shape[1]
         return s.v[odd]
     def actor(s, x, y):
         x, y = round(x) + s.ox, round(y) + s.oy; a, w = s.get(x & 1); col = 64 + (x >> 1)
@@ -92,10 +100,26 @@ def sprite(f):                                  # each picture is made once
     return g
 
 # ---- the pictures ----
-def body(p, look, eyes):
+def body(p, look, eyes, who=''):                # who: '' = our hero, 'her', 'mum'
+    p.k = {'': 1, 'her': .93, 'mum': 1.14}[who]
     p.ell(NAVY, 0, -16, 12.5, 16).ell(NAVY, look, -36, 10, 9.5).ell(WHITE, look * 2, -14.5, 8.5, 12.5)
     face(p, look * 3, -37, eyes)
+    if who: return dress(p, look, eyes, who)
     p.line(RED, [(-8, -27), (0, -25.5), (8, -27)], 2).line(RED, [(-6 * (look or 1), -26), (-9 * (look or 1), -18)], 1.9)
+def dress(p, look, eyes, who):
+    if who == 'her':                            # a light scarf, lashes, a bow
+        p.line(LIGHT, [(-8, -27), (0, -25.5), (8, -27)], 2)
+        for m in -1, 1:
+            for i in 0, 1: p.line(BLACK, [(look * 3 + m * 5.5, -39 - i * 2), (look * 3 + m * 8.5, -41 - i * 2.4)], .5)
+            p.poly(RED, [(look + 5, -45), (look + 5 + m * 7, -49.5), (look + 5 + m * 7, -41)])
+        return p.ell(DISC, look + 5, -45, 1.9, 1.9)
+    for i in range(-3, 4): p.ell(WHITE, i * 2.8, -26.5 + (3 - abs(i)) * .7, 1.5, 1.5)               # pearls, glasses, a hat
+    for m in -1, 1:
+        X = look * 3 + m * 3.6; p.put(BLACK, lambda x, y: abs(((x - X) / 4.6) ** 2 + ((y + 37) / 5) ** 2 - 1) < .22)
+        if eyes != 'shut': p.line(BLACK, [(X + m * 4, -44.5), (X - m * 2, -41.5)], .9)
+    p.ell(BROWN, look, -45, 14, 2.6).ell(BROWN, look, -48, 8.5, 6).line(RED, [(look - 8, -46.5), (look + 8, -46.5)], 1)
+    for i in range(5): p.ell(RED, look + 7 + 2.6 * math.cos(i * 1.26), -51 + 2.6 * math.sin(i * 1.26), 1.7, 1.7)
+    return p.ell(DISC, look + 7, -51, 1.5, 1.5)
 def face(p, x, y, eyes):
     for m in -1, 1:
         p.ell(WHITE, x + m * 3.4, y, 3.4, 4.6)
@@ -105,10 +129,12 @@ def face(p, x, y, eyes):
         else: p.ell(BLACK, x + m * 3.2 + x / 3, y + .5, 1.4, 1.9)
     p.dia(ORANGE, x * 1.5, y + 5, 4.6, 2.8)
 @sprite
-def peng(p, look=0, eyes='open', al=15, ar=15, tilt=0, sq=1, step=0):        # (0,0) = between the feet
-    p.tilt, p.sy = tilt, sq
+def peng(p, look=0, eyes='open', al=15, ar=15, tilt=0, sq=1, step=0, who=''):       # (0,0) = between the feet
+    p.tilt, p.sy = tilt, sq; p.k = {'': 1, 'her': .93, 'mum': 1.14}[who]
     for m in -1, 1: p.ell(ORANGE, m * 5.5 + look * 2, -1.5 - (3 if step == m else 0), 5, 2.2)
-    body(p, look, eyes)
+    body(p, look, eyes, who)
+    if who == 'mum':                            # her handbag
+        a = math.radians(ar); x, y = 10.5 + 14 * math.sin(a), -23 + 14 * math.cos(a); p.line(BLACK, [(x - 3, y + 5), (x, y), (x + 3, y + 5)], .7).put(RED, lambda X, Y: (abs(X - x) < 5.5) & (abs(Y - y - 8) < 4)).ell(DISC, x, y + 5.5, 1.2, 1.2)
     for m, a in (-1, al), (1, ar):
         a = math.radians(a); p.line(NAVY, [(m * 10.5, -25), (m * (10.5 + 14 * math.sin(a)), -25 + 14 * math.cos(a))], 2.5)
     return p
@@ -124,8 +150,8 @@ def sit(p, eyes='shut', aura=0):                # the pose of the crash screen
         p.ell(ORANGE, m * 7, -2, 8, 3, m * 8); p.line(NAVY, [(m * 11, -25), (m * 18, -17), (m * 19, -9)], 2.4); p.ell(ORANGE, m * 19, -8, 1.8, 1.8)
     return p
 @sprite
-def swim(p, dir, n):
-    p.at = (0, 22 + n); body(p, dir, 'open'); p.at = (0, 0); p.cut(0)
+def swim(p, dir, n, who=''):
+    p.at = (0, 22 + n); body(p, dir, 'open', who); p.at = (0, 0); p.k = 1; p.cut(0)
     return p.line(WHITE, [(-15 - n * 2, 1), (15 + n * 2, 1)], .9).line(LIGHT, [(-10, 3 + n), (10, 3 + n)], .7)
 @sprite
 def floe(p, n):
@@ -261,9 +287,62 @@ def title(p):
     p.text(RED, 0, -26, 'PENGUIN', 3).text(BLACK, 0, 2, 'ADRIFT', 3).edge(WHITE); return p.edge(NAVY)
 @sprite
 def help_(p):
-    p.put(NAVY, lambda x, y: (abs(x) < 122) & (abs(y - 4) < 6)); return p.text(WHITE, 0, 0, '1-8 SCENE  SPACE NEXT  ESC END')
+    p.put(NAVY, lambda x, y: (abs(x) < 122) & (abs(y - 4) < 6)); return p.text(WHITE, 0, 0, '0-9 SCENE  SPACE NEXT  ESC END')
 @sprite
 def digit(p, c): p.put(BLACK, lambda x, y: (abs(x) < 4) & (y > 0) & (y < 8)); return p.text(WHITE, 0, 0, c)
+
+@sprite
+def box(p, eyes='', step=0, look=0, wet=0):     # cardboard; eyes: in the slot, with somebody inside
+    if step:
+        for m in -1, 1: p.ell(ORANGE, m * 7, 1 - (2 if m == step else 0), 5, 2.2)
+    sq = lambda c, x0, y0, x1, y1: p.put(c, lambda x, y: (x > x0) & (x < x1) & (y > y0) & (y < y1))
+    sq(ORANGE, -20, -28, 20, -1); p.poly(DISC, [(-20, -28), (-14, -32), (24, -32), (20, -28)]).poly(BROWN, [(20, -28), (24, -32), (24, -5), (20, -1)])
+    sq(DISC, -2, -28, 2, -23); p.line(BROWN, [(-20, -28), (20, -28)], .6); sq(BLACK, -11, -21, 11, -14); p.text(BROWN, 0, -11, 'FISH')
+    for m in -1, 1:
+        if eyes == 'shut': p.line(WHITE, [(m * 5 - 2, -17), (m * 5 + 2, -17)], .6)
+        elif eyes: p.ell(WHITE, m * 5, -17.5, 3, 2.9).ell(BLACK, m * 5 + look * 1.4, -17.5, 1.3, 1.6)
+    return p.cut(-6).line(WHITE, [(-26, -6), (28, -6)], .8).line(LIGHT, [(-20, -4), (22, -4)], .7) if wet else p
+@sprite
+def ship(p, glass=0, stern=0):                  # sails to the left; its captain is a walrus
+    p.line(BROWN, [(-52, -22), (-76, -34)], 1.3)
+    for x, top in (-16, -88), (22, -80): p.line(BROWN, [(x, -18), (x, top)], 1.5)
+    for x, y0, y1, w in (-16, -84, -66, 13), (-16, -62, -34, 20), (22, -74, -58, 11), (22, -54, -36, 16):
+        p.poly(SHADE, [(x - w, y0), (x + w, y0), (x + w - 2, y1), (x - w - 5, y1)]).poly(WHITE, [(x - w, y0), (x + w - 3, y0), (x + w - 6, y1 - 1), (x - w - 5, y1 - 1)])
+        p.line(BROWN, [(x - w - 2, y0), (x + w + 2, y0)], .9)
+    p.line(BLACK, [(-28, -48), (-8, -48)], .9).ell(BLACK, -29, -48, 4.2, 3.6).ell(WHITE, -30, -49, 1.1, 1.1).poly(BLACK, [(-10, -48), (-4, -53), (-4, -43)])     # a fish bone
+    for x in -23, -19, -15: p.line(BLACK, [(x, -52), (x + 1, -44)], .7)
+    p.poly(BLACK, [(-15, -95), (3, -92), (-15, -86)]).line(BROWN, [(-16, -88), (-16, -96)], .9)
+    p.poly(BROWN, [(-60, -23), (-44, 3), (46, 3), (56, -31), (34, -31), (31, -19), (-32, -19), (-36, -23)])
+    p.line(ORANGE, [(-58, -22), (-36, -22), (-32, -18), (31, -18), (34, -30), (56, -30)], 1).line(BLACK, [(-52, -11), (49, -11)], .6).line(BLACK, [(-47, -4), (47, -4)], .6)
+    for x in -26, -10, 6, 22: p.ell(BLACK, x, -8, 3, 3).ell(DISC, x, -8, 1.6, 1.6)
+    p.ell(BLACK, -44, -26, 8, 7).ell(BROWN, -44, -36, 8, 8).line(BLACK, [(-52, -30), (-36, -30)], .5)
+    for m in -1, 1: p.line(WHITE, [(-46 + m * 2.6, -32), (-46 + m * 3, -26)], 1.1).ell(SHADE, -46 + m * 3, -34, 3.7, 2.8)
+    p.ell(BLACK, -46, -36, 1.6, 1.2).ell(BLACK, -43, -39, 1.1, 1.3).poly(BLACK, [(-55, -42), (-33, -42), (-37, -47), (-44, -51), (-51, -47)]).ell(WHITE, -44, -45.5, 1.7, 1.7)
+    if glass: p.line(BLACK, [(-49, -39), (-54, -37)], 2).line(DISC, [(-55, -37), (-63, -33)], 2.4).ell(WHITE, -64, -32.5, 1.2, 2)
+    p.cut(0).line(WHITE, [(-54, 0), (50, 0)], 1).line(LIGHT, [(-46, 2), (44, 2)], .8)
+    if stern: p.a[:, :p.N - 40] = -1            # its bow has left the screen
+    return p
+@sprite
+def say(p, t, tail=0):                          # a balloon; tail: where it points
+    w = len(t) * 4 + 5; p.put(WHITE, lambda x, y: (np.maximum(abs(x) - w + 4, 0) ** 2 + np.maximum(abs(y) - 3, 0) ** 2 < 16))
+    p.poly(WHITE, [(tail - 4, 5), (tail + 4, 5), (tail + 1, 13)]).edge(BLACK); return p.text(BLACK, 0, -4, t)
+@sprite
+def card(p, t):
+    p.put(NAVY, lambda x, y: (abs(x) < len(t) * 8 + 8) & (abs(y) < 14)); return p.text(WHITE, 0, -8, t, 2).edge(WHITE)
+@sprite
+def luggage(p):
+    for x, y, w, h, c in (0, -8, 17, 8, BROWN), (2, -22, 13, 6, RED), (-1, -33, 9, 5, SEA):
+        p.put(BLACK, lambda X, Y: (abs(X - x) < w) & (abs(Y - y) < h)); p.put(c, lambda X, Y: (abs(X - x) < w - 1) & (abs(Y - y) < h - 1))
+        for m in -1, 1: p.line(DISC, [(x + m * w * .55, y - h + 1.5), (x + m * w * .55, y + h - 1.5)], .8)
+    return p.line(BLACK, [(-4, -38), (-3, -41), (2, -41), (3, -38)], .8)
+WANTS = 'TO DO:', '1 A BIGGER IGLOO', '2 A GARDEN', '3 LESS FISH', '4 WARMER ICE', '5 MORE FISH', '6 SEE PAGE 2-19'
+@sprite
+def wants(p, n):                                # (0,0) = the top
+    h = n * 11 + 5; p.put(WHITE, lambda x, y: (abs(x) < 70) & (y > 0) & (y < h))
+    for y in 0, h: p.put(SHADE, lambda X, Y: (abs(X) < 74) & (abs(Y - y) < 3))
+    p.edge(BLACK)
+    for i in range(n): p.text(RED if i in (0, 6) else BLACK, 0, 5 + i * 11, WANTS[i])
+    return p
 
 # ---- the scenes: 10 steps a second. Each lasts a multiple of 32 steps, so that the floe's movement goes on ----
 FX, FY, HOME, FLOOR = 128, 160, 140, 163
@@ -376,6 +455,80 @@ def dive():
     s.rock = 12; s.show(peng(eyes='shut', sq=.8), n=3, snd=THUMP)
     for i in range(14): s.show(peng(eyes='shut', tilt=8 * (-1) ** i, al=50, ar=50), front=[(drops(i % 4), s.x, FLOOR, 1)])
     return s.end()
+def hop(s, who, x0, x1, others, up=1):       # a visitor jumps onto the floe, or off it
+    a, b = (x0, 206), (x1, FLOOR); a, b = (a, b) if up else (b, a); A = arc(*a, *b, 34, 9)
+    for i, (x, y) in enumerate(A): s.show(None, front=others + [(peng(look=-1 if up else 1, al=100, ar=100, tilt=(-10 if up else 10) if i < 8 else 0, who=who), round(x) & ~1, y, 0)] + ([(splash(i // 2), x0, 200, 0)] if up and i < 8 else []), snd=SPLASH if up and i == 0 else NONE)
+    if not up:
+        for i in range(4): s.show(None, front=others + [(splash(i), x0, 200, 0)], snd=SPLASH if i == 0 else NONE)
+def unbox(s):                                   # out of the box, and away with it
+    for y in 10, 24, 38: s.show(peng(al=150, ar=150, sq=.8 if y < 20 else .9 if y < 30 else 1), front=[(box(), s.x, FLOOR - y, 1)])
+    for k in -1, 1, 0: s.show(peng(look=k, al=150, ar=150), n=7, front=[(box(), s.x, FLOOR - 42, 1)])
+    for i, (x, y) in enumerate(arc(s.x, FLOOR - 42, 26, 206, 34, 14)): s.show(peng(look=-1, al=110, ar=30), front=[(box(), round(x) & ~1, y, 0)])
+    for i in range(26): s.show(peng(look=-1) if i < 12 else peng(eyes='shut', al=60, ar=60), front=[(box(wet=1), 26 - i * 2, 206 + (i >> 2 & 1), 0)] + ([(splash(i // 2), 26, 200, 0)] if i < 8 else []), snd=SPLASH if i == 0 else NONE)
+def hiding():
+    s = Scene(); s.walk(172); H = lambda **k: peng(look=1, ar=70, **k); wx, wy = 216, 182; B = 138
+    for i in range(20): s.show(H(eyes='shut' if i in (9, 10) else 'open'), front=[(rod(), 183, 138, 1), (bobber(), wx, wy + (i >> 2 & 1), 0)], snd=PLOP if i == 0 else NONE)
+    for i in range(8): s.show(H(eyes='wide', tilt=4 * (-1) ** (i >> 1)), front=[(rod(), 183, 138, 1), (bobber(), wx, wy + 3 + 2 * (i >> 1 & 1), 0), (sign('!'), 172, 96, 1)], snd=GULP if i == 0 else NONE)
+    for i, (x, y) in enumerate(arc(wx, wy + 14, B, FLOOR, 66, 14)): s.show(peng(look=1 if i < 7 else -1, eyes='up', ar=90, tilt=-6 if i < 9 else 0), front=[(box(), round(x) & ~1, y, 0)] + ([(splash(i // 2), wx, wy + 6, 0)] if i < 8 else []), snd=SPLASH if i == 0 else NONE)
+    s.rock = 14; b = [(box(), B, FLOOR, 1)]; s.show(peng(look=-1, eyes='wide'), n=8, front=b, snd=THUMP); s.show(peng(look=-1), n=10, front=b + [(sign('?'), 172, 96, 1)])
+    P = lambda x, g=0: (ship(g, int(x < -40)), x, 136 + (len(s.steps) >> 3 & 1), 0)
+    for x in range(316, 264, -4): s.show(peng(look=-1, ar=30), back=[P(x)], front=b)
+    for x in range(264, 232, -4): s.show(peng(look=1, eyes='wide', al=70, ar=70), back=[P(x)], front=b + [(sign('!'), 172, 96, 1)], snd=GULP if x == 264 else NONE)
+    X = 232
+    for i, (x, y) in enumerate(arc(172, FLOOR, B, FLOOR, 30, 6)): X -= 4; s.x = round(x) & ~1; s.show(peng(look=-1, al=120, ar=120, tilt=-10), dy=round(y) - FLOOR, back=[P(X)], front=[(box(), B, FLOOR - 6 * min(i, 5), 1)] if i < 5 else [])
+    s.x = B; hid = lambda e='open', l=0, st=0, f=(), g=0, **k: s.show(box(e, st, l), back=[P(X, g)], front=list(f), **k)
+    hid('open', 1, n=6, snd=THUMP)
+    while X > 200: X -= 4; hid('open', 1)
+    cap = lambda: (X - 44, 64)                  # over the captain
+    hid('shut', g=1, n=22, f=[(sign('?'), *cap(), 0)], snd=TWINKLE)
+    for go in 10, 10:                           # he looks away: the box walks
+        hid('open', 1, n=4)
+        for i in range(go): s.x += 2 if i & 1 else 0; hid('open', 1, 1 if i & 2 else -1, snd=STEP if i & 1 else NONE)
+        hid('open', 1, g=1, n=5, f=[(sign('!'), *cap(), 0)], snd=GULP); hid('shut', g=1, n=14, f=[(sign('?'), *cap(), 0)])
+    hid('shut', n=20, f=[(say('ONLY A BOX.', -8), 164, 64, 0)]); hid('open', 1, n=4)
+    while X > -64: X -= 4; hid('open', 1 if X > 180 else 0 if X > 130 else -1)
+    s.show(box('open', 0, 1), n=6); s.show(box('open', 0, -1), n=6); unbox(s); return s.end()
+def visit():
+    s = Scene(); s.walk(126); G, M, L = 158, 190, 106; her = lambda **k: (peng(who='her', **k), G, FLOOR, 1); mum = lambda **k: (peng(who='mum', **k), M, FLOOR, 1)
+    for x in range(272, 222, -2): s.show(peng(look=1, eyes='wide' if x < 250 else 'open'), front=[(swim(-1, x >> 3 & 1, 'her'), x, 202, 0)] + ([(sign('!'), 126, 94, 1)] if x < 250 else []), snd=PLOP if x % 24 == 0 else NONE)
+    hero = lambda **k: (peng(**k), 126, FLOOR, 1)
+    hop(s, 'her', 222, G, [hero(look=1, eyes='wide')]); s.show(peng(look=1), n=4, front=[her(look=-1)], snd=STEP)
+    s.show(peng(look=1), n=12, front=[her(look=-1, al=120), (say('HI!', 4), 150, 96, 1)], snd=TWINKLE)
+    for i in range(30): s.show(peng(look=1, eyes='shut' if i & 16 else 'open', ar=50, tilt=3 if i & 8 else 0), front=[her(look=-1, eyes='open' if i & 16 else 'shut', al=50)] + [(heart(), 142 + round(5 * math.sin(i * .4 + k * 2)), 112 - (i + k * 10) % 30, 0) for k in range(3)], snd=TWINKLE if i == 12 else NONE)
+    s.show(peng(look=1, eyes='wide'), n=14, front=[her(look=1, eyes='shut'), (say('YOO-HOO!', 14), 206, 172, 0)], snd=WHALE)
+    for x in range(272, 226, -2): s.show(peng(look=1, eyes='wide'), front=[her(look=1), (swim(-1, x >> 3 & 1, 'mum'), x, 202, 0)] + ([(sign('?'), 126, 94, 1)] if x < 256 else []), snd=PLOP if x % 24 == 0 else NONE)
+    hop(s, 'mum', 226, M, [hero(look=1, eyes='wide', al=40, ar=40), her(look=1)]); s.rock = 16
+    s.show(peng(look=1, eyes='wide', al=90, ar=90), n=6, front=[her(look=1, al=60, ar=60), mum(look=-1)], snd=THUMP); s.show(peng(look=1), n=10, front=[her(look=-1), mum(look=-1), (say('MY LUGGAGE!', 30), 158, 88, 1)])
+    for i, (x, y) in enumerate(arc(246, 210, L, FLOOR + 3, 120, 14)): s.show(peng(look=1 if i < 9 else -1, eyes='up'), front=[her(look=-1, eyes='up'), mum(look=-1, al=120), (luggage(), round(x) & ~1, y, 0)])
+    lug = (luggage(), L, FLOOR + 3, 1); s.rock = 20; s.show(peng(look=-1, eyes='wide', al=100, ar=100, sq=.9), n=8, front=[her(eyes='shut'), mum(look=-1), lug], snd=THUMP)
+    for k, (t, w) in enumerate((('IS THIS ALL?', 34), ('SO SMALL!', 20), ('WHERE IS THE GARDEN?', 40), ('IT IS TOO COLD!', 34), ('AND SO ARE YOU!', 34))):
+        for i in range(16):                     # he gets smaller with each sentence
+            s.show(peng(look=1 if i < 11 else 0, eyes='shut' if i in (6, 7) else 'wide' if k > 2 else 'open', sq=1 - k * .06), front=[her(look=-1 if k & 1 else 0, eyes='shut' if i > 6 else 'up', al=30, ar=30), mum(look=-1, al=95 + 30 * (i >> 1 & 1), tilt=-4 if i & 4 else 0), lug, (say(t, w), 156, 88, 1)], snd=THUMP if i == 0 else NONE)
+    for n in range(1, 8): s.show(peng(look=0, eyes='up' if n < 5 else 'wide', sq=.76), n=5 if n < 7 else 34, front=[her(eyes='shut', al=30, ar=30), mum(look=-1, al=130), lug, (wants(n), 128, 8, 0)], snd=STEP)
+    s.show(peng(eyes='wide', sq=.76), n=8, front=[her(look=1), mum(look=1), lug], snd=GULP)
+    away = [her(look=1), mum(look=1, ar=95), lug, (say('AND THE SEA IS SO WET!', 40), 156, 88, 1)]
+    for i in range(10): s.show(peng(look=-1 if i < 6 else 0, eyes='shut' if i > 6 else 'open', sq=.8, al=60, ar=60), front=away)
+    for i, (x, y) in enumerate(arc(126, FLOOR, 34, 208, 66, 12)): s.show(None, front=away + ([(peng(look=-1, al=150, ar=150, tilt=-i * 10), round(x) & ~1, y, 0)] if i < 10 else []))
+    for i in range(30): s.show(None, front=[her(look=1 if i < 8 else -1, eyes='open' if i < 8 else 'wide'), mum(look=1 if i < 12 else -1), lug] + ([(splash(i // 2), 34, 200, 0)] if i < 8 else [(swim(-1, i >> 1 & 1), 34 - (i - 8) * 4, 202, 0)]) + ([(sign('?'), G, 98, 1)] if i > 12 else []), snd=SPLASH if i == 0 else PLOP if i % 8 == 0 else NONE)
+    s.show(None, n=14, front=[her(look=-1), mum(look=-1), lug, (say('HELLO?', 26), 164, 88, 1)])
+    s.show(None, n=24, front=[her(eyes='shut'), mum(eyes='shut'), lug, (card('MUCH LATER'), 128, 60, 0)], snd=TWINKLE)
+    for i in range(24): s.show(None, front=[her(eyes='shut' if i & 8 else 'up'), mum(look=-1, step=1 if i & 2 else 0), lug], snd=STEP if i & 3 == 2 else NONE)
+    s.show(None, n=16, front=[her(look=1), mum(look=0, al=60, ar=60), lug, (say('HE HAS NO MANNERS!', 40), 156, 88, 1)], snd=THUMP)
+    s.show(None, n=12, front=[her(look=-1, eyes='shut'), mum(look=1, ar=95), lug, (say('WE ARE LEAVING!', 30), 156, 88, 1)])
+    for i, (x, y) in enumerate(arc(L, FLOOR + 3, 246, 210, 120, 12)): s.show(None, front=[her(look=1, eyes='up'), mum(look=1, eyes='up', al=120), (luggage(), round(x) & ~1, y, 0)])
+    hop(s, 'mum', 226, M, [her(look=1)], 0); far = lambda i: [(swim(1, i >> 2 & 1, 'mum'), 226 + i * 2, 202, 0)] if i < 38 else []
+    for i in range(14): s.show(None, front=[her(look=-1, al=120 + 25 * (i >> 1 & 1), eyes='open')] + far(i) + [(heart(), G - 16, 112 - i * 2, 0)], snd=PLOP if i == 6 else NONE)
+    hop(s, 'her', 222, G, [], 0)
+    for i in range(36): s.show(None, front=[(swim(1, i >> 2 & 1, 'her'), 222 + i * 2, 202, 0)], snd=PLOP if i % 12 == 0 else NONE)
+    s.show(None, n=12)                          # a box comes along...
+    for i in range(34): s.show(None, front=[(box('open', 0, 1, 1), -32 + i * 2, 206 + (i >> 2 & 1), 0)], snd=PLOP if i % 12 == 0 else NONE)
+    s.show(None, n=6, front=[(box('open', 0, 0, 1), 34, 206, 0)])
+    for i, (x, y) in enumerate(arc(34, 206, 134, FLOOR, 50, 10)): s.show(None, front=[(box('shut', 1), round(x) & ~1, y, 0)] + ([(splash(i // 2), 34, 200, 0)] if i < 8 else []), snd=SPLASH if i == 0 else NONE)
+    s.x = 134; s.rock = 12
+    for l, n in (0, 6), (1, 9), (-1, 9), (0, 5): s.show(box('open', 0, l), n=n, snd=THUMP if n == 6 else NONE)
+    unbox(s)
+    for i in range(24): s.show(peng(al=120, ar=120, eyes='shut', tilt=6 * (-1) ** (i >> 2), step=(-1) ** (i >> 2)), front=[(note(), 112 + i % 12, 112 - i % 12, 0)], snd=TWINKLE if i == 0 else NONE)
+    return s.end()
 def sleep():
     s = Scene(); s.show(peng(look=1), n=8); s.show(peng(eyes='shut', al=140, ar=140), n=10); s.show(peng(eyes='shut'), n=4)
     s.show(peng(eyes='shut', tilt=-45), dx=8, n=2); s.show(peng(eyes='shut', tilt=-88), dx=22, dy=-12, n=4, snd=THUMP)
@@ -391,7 +544,7 @@ def wishing():
     s.show(peng(eyes='shut', al=35, ar=35), n=56, front=[(wish(), 178, 84, 0)], snd=TWINKLE)
     for i in range(20): s.show(peng(eyes='shut', al=35, ar=35), front=[(heart(), HOME, 112 - i * 2, 0)])
     s.show(peng(eyes='up'), n=12); return s.end()
-SCENES = [idle, opening, fishing, meditation, snow, whales, mail, dive, sleep, wishing]
+SCENES = [idle, opening, fishing, meditation, snow, whales, mail, dive, hiding, sleep, wishing, visit]
 
 # ---- the background, and what always moves ----
 def background():
@@ -424,8 +577,16 @@ def png(f, rgb):
 def compose(bg, mem, actors):                   # what the player must show; also used by test.py
     b = np.zeros((256, 256), np.uint8); b[16:228, 64:192] = bg
     for a in actors:
-        at, p = struct.unpack('<HI', a); q = p - BASE; w, h = mem[q], mem[q + 1]; d = np.frombuffer(mem, np.uint8, w * h * 2, q + 2).reshape(h, w, 2)
-        y, x = at >> 8, at & 255; b[y:y + h, x:x + w] = b[y:y + h, x:x + w] & d[..., 0] | d[..., 1]
+        at, p = struct.unpack('<HI', a); q = p - BASE; h = mem[q + 1]; q += 2
+        for y in range(at >> 8, (at >> 8) + h):
+            x = at & 255
+            while mem[q]:
+                n = mem[q] & 63 if mem[q] < 128 else mem[q] & 127; k = mem[q] >> 6; q += 1
+                for i in range(n if k else 0):
+                    if k == 1: b[y, x + i] = b[y, x + i] & mem[q] | mem[q + 1]; q += 2
+                    else: b[y, x + i] = mem[q]; q += 1
+                x += n
+            q += 1
     return b[16:228, 64:192]
 def rgb(b, pal): i = np.stack([b >> 4, b & 15], 2).reshape(212, 256); return (np.array(pal) * 255 // 7)[i]
 
@@ -449,6 +610,7 @@ if __name__ == '__main__':
     open(R + 'xm_sdk/adrift_art.bin', 'wb').write(blob); open(R + 'xm_sdk/adrift_art.inc', 'w').write('; written by art.py\n' + '\n'.join(inc) + '\n')
     print('%d pictures, %d KB, %s' % (len(cache), len(blob) >> 10, ', '.join('%s %d s' % (f.__name__, len(s.steps) // 10) for f, s in zip(SCENES, S))))
     if len(sys.argv) > 1:
-        for f, s, p in zip(SCENES, S, (0, 0, 0, 1, 0, 0, 0, 0, 2, 2)):
-            k = [int((i + .5) * len(s.steps) / 9) for i in range(9)]; pics = [rgb(compose(pk, blob, world(t) + s.steps[t][1]), PAL[p]) for t in k]
-            png('%s/%s.png' % (sys.argv[1], f.__name__), np.vstack([np.hstack(pics[i:i + 3]) for i in (0, 3, 6)]))
+        for f, s, p in zip(SCENES, S, (0, 0, 0, 1, 0, 0, 0, 0, 0, 2, 2, 3)):
+            z = 24 if f in (hiding, visit) else 9; k = [int((i + .5) * len(s.steps) / z) for i in range(z)]; pics = [rgb(compose(pk, blob, world(t) + s.steps[t][1]), PAL[p]) for t in k]
+            while len(pics) > 12: png('%s/%s_%d.png' % (sys.argv[1], f.__name__, len(pics) // 12), np.vstack([np.hstack(pics[-12:][i:i + 3]) for i in range(0, 12, 3)])); pics = pics[:-12]; z = 12
+            png('%s/%s.png' % (sys.argv[1], f.__name__), np.vstack([np.hstack(pics[i:i + 3]) for i in range(0, z, 3)]))
