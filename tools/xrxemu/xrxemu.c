@@ -1167,6 +1167,9 @@ int main(int argc, char **argv)
 	if (snapf) fclose(snapf);
 	if (strict) fprintf(stderr, "[strict: %ld instructions in Extended mode, %ld returns checked]\n", n_strict, n_frames);
 	if (textfile) {
+		fprintf(stderr, "[palette:");
+		for (int c = 0; c < 16; c++) fprintf(stderr, " %02X%02X", pal[c][1], pal[c][0]);
+		fprintf(stderr, "]\n");
 		FILE *o = fopen(textfile, "w");
 		if (!o) die("can't write %s", textfile);
 		int width = vreg[1] & 0x10 ? 40 : 32;

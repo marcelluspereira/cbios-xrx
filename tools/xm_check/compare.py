@@ -41,8 +41,8 @@ for i in range(n):
         elif p != q and r not in free:
             if r == 'AF' and p >> 8 == q >> 8 and 'F' in free: continue
             out.append(f'{r} {p:04X}/{q:04X}')
-    # RAM the loader left different (its image, 8C00h-D3FFh) and no call has changed does not count
-    d = [k for k in range(0x8000) if not (0xC00 <= k < 0x5400 and x[RAM + k] == a[RAM + k] and y[RAM + k] == b[RAM + k]) and x[RAM + k] != y[RAM + k] and 0x8000 + k not in skip and not 0xC000 <= 0x8000 + k < 0xC018]
+    # RAM the loader left different (its image and its stack, 8C00h-D605h) and no call has changed does not count
+    d = [k for k in range(0x8000) if not (0xC00 <= k < 0x5606 and x[RAM + k] == a[RAM + k] and y[RAM + k] == b[RAM + k]) and x[RAM + k] != y[RAM + k] and 0x8000 + k not in skip and not 0xC000 <= 0x8000 + k < 0xC018]
     if d: out.append('RAM ' + ' '.join(f'{0x8000 + k:04X}:{x[RAM + k]:02X}/{y[RAM + k]:02X}' for k in d[:6]) + (f' ({len(d)})' if len(d) > 6 else ''))
     if out: bad += 1; print(f'BAD  call {x[0]:02X}: ' + '; '.join(out))
 print('BAD ' if bad else 'ok  ', f'{n - 1} BIOS calls, Native against Extended mode, {bad} differ')

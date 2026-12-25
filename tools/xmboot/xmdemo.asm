@@ -201,7 +201,15 @@ upper:   SETC_LW                 ; in Long Word mode, with 32 bits in the regist
         db 0EDh,077h
 upper_end:
 
-crash_sub: di                   ; not in the menu: with the Sub-ROM in page 0
+crash_sub: di                   ; not in the menu: with the Sub-ROM in page 0, and
+        xor a                   ; a black palette, which the BIOS must repair
+        out (99h),a
+        ld a,90h
+        out (99h),a
+        ld b,32
+        xor a
+.p:     out (9Ah),a
+        djnz .p
         call regs
         ld a,15
         out (0FCh),a

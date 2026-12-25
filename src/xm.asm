@@ -204,6 +204,8 @@ xm_trap_end:                            ; no linear addresses after this
                 ld      (LINL40),a
                 xor     a
                 call    chgmod
+                ld      ix,$0141        ; INIPLT: the program may have changed
+                call    extrom          ; the palette
                 ld      hl,xm_str_trap
                 call    prn_text
                 ld      hl,BUF+4        ; PC

@@ -10,6 +10,7 @@ one() {     # name, frames, keys, expected...
 	for e; do case $e in !*) grep -qF -- "${e#!}" "$W/$n.t" "$W/$n.log" && bad=1;; *) grep -qF -- "$e" "$W/$n.t" "$W/$n.log" || { bad=1; echo "     $n: missing: $e"; };; esac; done
 	[ $bad = 0 ] && echo "ok   $n" || { echo "BAD  $n"; grep -A3 '^\*\*\*' "$W/$n.log"; cat "$W/$n.t"; }
 }
+PAL='[palette: 0000 0000 0611 0733 0117 0327 0151 0627 0171 0373 0661 0664 0411 0265 0555 0777]'     # the BIOS's own
 adr() { awk -v l="$1:" '$0 ~ " " l {print $2; exit}' "$B/xmdemo.lst"; }          # address of a label
 [ "$1" = show ] && { one show "$3" "$2" '(nothing: show the screen)'; exit; }     # show <keys> <frames>
 {
@@ -18,7 +19,7 @@ one typing 1700 '40 y\n700 h\n730 i\n' 'CPU: EXTENDED MODE' 'RUNNING 00:00:' 'hi
 one modes 2200 '40 y\n700 1\n2000 q\n2030 z\n' 'CPU: EXTENDED MODE' 'qz' &
 one crash 1700 '40 y\n700 2\n' 'HAS CRASHED' "at   0000$(adr crash_at)" 'code ED 77' 'SP   0000F2' 'IX   00004444' "DE   00002222" 'HL   00003333' &
 one crash_high 1700 '40 y\n700 3\n' 'HAS CRASHED' 'at   00040010' 'HL   12345678' 'DE   9ABCDEF0' 'BC   00001111' &
-one crash_sub 1700 '40 y\n700 4\n' 'HAS CRASHED' 'code ED 77' 'IY   00005555' 'HL   00003333' &
+one crash_sub 1700 '40 y\n700 4\n' 'HAS CRASHED' 'code ED 77' 'IY   00005555' 'HL   00003333' "$PAL" &
 one end 1700 '40 y\n700 esc\n' 'Program ended.' 'Press RESET' &
 wait
 } | tee "$W/all"

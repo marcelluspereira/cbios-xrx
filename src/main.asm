@@ -943,6 +943,8 @@ vramsize_done:
                 ld      (LINL40),a
                 ld      a,0
                 call    nc,chgmod       ; keep a text screen as it is
+                ld      ix,$0141        ; INIPLT
+                call    extrom
                 ld      hl,xm_str_ended
         ELSE
                 ld      hl,str_nocart
