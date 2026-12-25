@@ -65,20 +65,9 @@ wrtvdp:
                 res     7,c             ; fixes High Way Star
                 ld      a,b
                 out     (VDP_ADDR),a
-        IF TARGET_XRX = YES
-                ; XRX: pace the $99 register pair - back-to-back control-port
-                ; writes (~2.2us on the Z380) marginally de-sync the V9958's
-                ; two-byte latch (boot-dependent: mis-latched mode/base regs,
-                ; $48 address bytes leaking into VRAM as 'H'). Same padding
-                ; approach as the known-good cpld_test program.
-                call    xrx_vdp_pace
-        ENDIF
                 ld      a,c
                 or      $80
                 out     (VDP_ADDR),a
-        IF TARGET_XRX = YES
-                call    xrx_vdp_pace    ; trailing pace before the next access
-        ENDIF
                 ei
 
                 push    hl
@@ -124,11 +113,6 @@ rdvrm:
                 or      0
         ENDIF
                 in      a,(VDP_DATA)
-        IF TARGET_XRX = YES
-                ; XRX: trailing pace (see xrx_vdp_pace) - preserves the byte read.
-                call    xrx_vdp_pace
-                ei                      ; XRX: end of atomic VDP operation
-        ENDIF
                 ret
 
 
@@ -143,13 +127,6 @@ wrtvrm:
                 call    setwrt
                 pop     af
                 out     (VDP_DATA),a
-        IF TARGET_XRX = YES
-                ; XRX: trailing pace - consecutive single-byte VRAM accesses
-                ; (chput prints one char per call) must keep >=8us spacing
-                ; (V9958 spec); the Z380 gets here again far too fast.
-                call    xrx_vdp_pace
-                ei                      ; XRX: end of atomic VDP operation
-        ENDIF
                 ret
 
 ;--------------------------------
@@ -162,52 +139,17 @@ setrd:
         IF VDP != TMS99X8
                 xor     a
                 out     (VDP_ADDR),a
-          IF TARGET_XRX = YES
-                call    xrx_vdp_pace    ; XRX: pace every $99 write (see wrtvdp)
-          ENDIF
                 ld      a,128+14
                 out     (VDP_ADDR),a
-          IF TARGET_XRX = YES
-                call    xrx_vdp_pace
-          ENDIF
         ENDIF
 
                 ld      a,l
                 out     (VDP_ADDR),a
-        IF TARGET_XRX = YES
-                call    xrx_vdp_pace
-        ENDIF
                 ld      a,h
                 and     $3F
                 out     (VDP_ADDR),a
-        IF TARGET_XRX = YES
-                call    xrx_vdp_pace
-                ; XRX: NO ei here - interrupts stay off so the caller's whole
-                ; VDP operation (address setup + data transfer + trailing
-                ; pace) is atomic; keyint's VDP status read colliding with an
-                ; in-progress operation corrupts the V9958 persistently
-                ; (proven by checkpoint bisection). Callers re-enable via the
-                ; paced data routines' final ei.
-        ELSE
                 ei
-        ENDIF
                 ret
-
-        IF TARGET_XRX = YES
-;------------------------------
-; XRX: common VDP pacing delay - >=9us using only memory-bus activity (no I/O
-; transactions; same principle as cpld_test's nop padding). Each djnz
-; iteration costs at least one memory transaction (>=2 BUSCLK = 558ns), so 16
-; iterations + call/ret overhead is >=9us regardless of Z380 core pipelining.
-; Preserves ALL registers and flags (djnz/ld b do not affect flags).
-xrx_vdp_pace:
-                push    bc
-                ld      b,$10
-xrx_vdp_pace_lp:
-                djnz    xrx_vdp_pace_lp
-                pop     bc
-                ret
-        ENDIF
 
 ;--------------------------------
 ; $0053 SETWRT
@@ -219,31 +161,17 @@ setwrt:
         IF VDP != TMS99X8
                 xor     a
                 out     (VDP_ADDR),a
-          IF TARGET_XRX = YES
-                call    xrx_vdp_pace    ; XRX: pace every $99 write (see wrtvdp)
-          ENDIF
                 ld      a,128+14
                 out     (VDP_ADDR),a
-          IF TARGET_XRX = YES
-                call    xrx_vdp_pace
-          ENDIF
         ENDIF
 
                 ld      a,l
                 out     (VDP_ADDR),a
-        IF TARGET_XRX = YES
-                call    xrx_vdp_pace
-        ENDIF
                 ld      a,h
                 and     $3F
                 or      $40
                 out     (VDP_ADDR),a
-        IF TARGET_XRX = YES
-                call    xrx_vdp_pace
-                ; XRX: NO ei - see setrd. Operation stays atomic.
-        ELSE
                 ei
-        ENDIF
                 ret
 
 ;--------------------------------
@@ -289,18 +217,10 @@ filvrm_lp:
                 dec b
                 jr      nz,filvrm_lp
         ELSE
-          IF TARGET_XRX = YES
-                ; XRX: pace VRAM accesses to >=8us (V9958 spec) - the Z380
-                ; runs Z80-timed loops far too fast (see xrx_vdp_pace).
-                call    xrx_vdp_pace
-          ENDIF
                 djnz    filvrm_lp
         ENDIF
                 dec     c
                 jr      nz,filvrm_lp
-        IF TARGET_XRX = YES
-                ei                      ; XRX: end of atomic VDP operation
-        ENDIF
                 ret
 
 ;--------------------------------
@@ -339,22 +259,11 @@ ldirmv_lp:
                 ini
                 jp nz, ldirmv_lp
         ELSE
-          IF TARGET_XRX = YES
-                ; XRX: paced (see xrx_vdp_pace) - unpaced INIR re-reads the
-                ; V9958 buffer before refill (measured duplicated bytes).
-                ini
-                call    xrx_vdp_pace
-                jr      nz,ldirmv_lp
-          ELSE
                 inir
-          ENDIF
         ENDIF
                 dec     a
                 jr      nz,ldirmv_lp
                 pop     hl
-        IF TARGET_XRX = YES
-                ei                      ; XRX: end of atomic VDP operation
-        ENDIF
                 ret
 
 ;--------------------------------
@@ -392,24 +301,13 @@ ldirvm_lp:
                 outi
                 jp nz, ldirvm_lp
         ELSE
-          IF TARGET_XRX = YES
-                ; XRX: paced (see xrx_vdp_pace) - unpaced OTIR outruns the
-                ; V9958's 8us access turnaround and writes are dropped.
-                outi
-                call    xrx_vdp_pace
-                jr      nz,ldirvm_lp
-          ELSE
                 otir
-          ENDIF
         ENDIF
                 dec     a
                 jr      nz,ldirvm_lp
                 ; Note: Without this, Quinpl shows glitches.
                 ; TODO: Investigate why.
                 ex      de,hl
-        IF TARGET_XRX = YES
-                ei                      ; XRX: end of atomic VDP operation
-        ENDIF
                 ret
 
 ;----------------------------------
@@ -1617,16 +1515,7 @@ init_vdp:
 
                 ld      bc,$0000        ; R#0
                 call    wrtvdp
-        IF TARGET_XRX = YES
-                ; XRX: IE0=0 - no VDP interrupts during ANY boot init work.
-                ; Gating at the source makes every sprinkled ei harmless (the
-                ; VDP is the only active interrupt source on this board).
-                ; RG1SAV shadows $C0, so later chgmod/init32 keep IE0 off too.
-                ; xrx_int_on (main.asm) sets R#1=$E0 just before search_roms.
-                ld      bc,$C001        ; R#1: 16K, display on, IE0=0
-        ELSE
                 ld      bc,$E001        ; R#1
-        ENDIF
                 call    wrtvdp
                 ld      bc,$0002        ; R#2
                 call    wrtvdp
@@ -1635,11 +1524,13 @@ init_vdp:
                 ld      bc,$0104        ; R#4
                 call    wrtvdp
                 ld      bc,$0808        ; R#8
+                call    wrtvdp
         IF TARGET_XRX = YES
+                ld      a,(RG8SAV+9-8)  ; R#9: CHGMOD keeps these bits
+                ld      b,a
+                ld      c,9
                 call    wrtvdp
-                ld      bc,$0809        ; R#9
         ENDIF
-                call    wrtvdp
 
                 ld      a,1
                 ld      (CSRY),a

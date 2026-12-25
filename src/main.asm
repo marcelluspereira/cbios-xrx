@@ -651,7 +651,17 @@ romid:
 ; Registers: All
 ; Remark   : After this, a jump must be made to INIT, for further initialisation.
 chkram:
-        IF TARGET_XRX = NO
+        IF TARGET_XRX = YES
+                ; Z380 on-chip registers, written with OUT0 (n),A.
+                xor     a
+                db      $ED,$39,$08     ; OUT0 ($08),A: no wait states, low memory
+                db      $ED,$39,$09     ; OUT0 ($09),A: no wait states, high memory
+                ld      a,$E0
+                db      $ED,$39,$0E     ; OUT0 ($0E),A: 7 I/O wait states
+                ld      a,$04
+                db      $ED,$39,$11     ; OUT0 ($11),A: I/O clock = CPU clock / 4;
+                                        ; the CPLD times its VDP hold-off with it
+        ENDIF
                 ; Initialize interface
                 ld      a,$82
                 out     (PPI_REGS),a
@@ -667,21 +677,6 @@ chkram:
                 out     (MAP_REG2),a
                 inc     a
                 out     (MAP_REG1),a
-        ELSE
-                ; Only for the XRX
-                ld      a,$F0
-                out     (PPI_REGS),a
-
-                ; ---- Initialize Z380 internals
-                xor a
-                db      $ED,$39,$0E   ; OUT0 ($0E),A: I/O wait states = 0
-
-                db      $ED,$39,$08   ; OUT0 ($08),A: Wait states lower memory = 0
-                db      $ED,$39,$09   ; OUT0 ($09),A: Wait states upper memory = 0
-
-                inc a
-                db      $ED,$39,$11   ; OUT0 ($11),A: I/O clock div by 1
-        ENDIF
 
                 ; Select the longest contiguous memory area for pages 3 and 2.
                 ld      hl,$FFFF        ; Keep the current best values in the
@@ -695,10 +690,7 @@ chkram_pslot:
                 ld      a,b
                 out     (PSL_STAT),a
         IF TARGET_XRX = YES
-                nop
-                nop
-                nop
-                nop
+                in      a,(PSL_STAT)    ; XRX: wait for the OUT (see slot.asm)
         ENDIF
                 ; For each secondary slot:
                 ; Note that we do not check if the secondary slot is actually
@@ -771,10 +763,7 @@ chkram_select:
                 ld      a,b
                 out     (PSL_STAT),a
         IF TARGET_XRX = YES
-                nop
-                nop
-                nop
-                nop
+                in      a,(PSL_STAT)    ; XRX: wait for the OUT (see slot.asm)
         ENDIF
                 ld      a,c
                 ld      (SSL_REGS),a
@@ -795,28 +784,15 @@ chkram_select:
                 call    chksubpos
         ENDIF
 
-                call    init_vdp        ; XRX: init_vdp now writes R#1 with
-                                        ; IE0=0 - NO VDP interrupts during any
-                                        ; boot init (gated at the source; the
-                                        ; sprinkled EIs become harmless).
-                                        ; xrx_int_on enables IE0 later, just
-                                        ; before search_roms.
+                call    init_vdp
 
                 ei
 
                 call    initio
 
-        IF TARGET_XRX = YES
-                jr      logo_none       ; XRX: skip the logo-ROM hunt entirely.
-                                        ; The logo lives at slot0 $8000, which
-                                        ; the XRX cannot map (slot0 forces
-                                        ; A15=0), so the search always fails -
-                                        ; and its 15 rdslt inter-slot reads are
-                                        ; a hang suspect. Byte-neutral: was
-                                        ; "ld b,15" (2 bytes).
-        ELSE
+        IF TARGET_XRX = NO
+                ; (The XRX has no logo ROM: slot 0 repeats the main ROM at $8000.)
                 ld      b,15
-        ENDIF
                 ld      de,logo_ident
                 ld      hl,$8000
 logo_check:
@@ -839,6 +815,7 @@ logo_check:
                 ld      iy,(EXPTBL -1)
                 call    calslt
                 jr      logo_done
+        ENDIF
 
 logo_none:
                 ld      a,5
@@ -904,14 +881,7 @@ vramsize_done:
                 ld      hl,str_proginfo
                 call    prn_text
 
-        IF TARGET_XRX = YES
-                call    xrx_int_on      ; XRX (byte-neutral, was: call
-                                        ; search_roms): boot display work done
-                                        ; - enable VDP ints (R#1 IE0=1), then
-                                        ; jp search_roms inside the shim.
-        ELSE
                 call    search_roms
-        ENDIF
                 call    H_STKE
                 call    run_basic_roms
 
@@ -1139,17 +1109,6 @@ init_ram:
                 ld      a,$00
                 ld      hl,$F380
                 ld      (hl),a
-        IF TARGET_XRX = YES
-                nop
-                nop
-                nop
-                nop
-                nop
-                nop
-                nop
-                nop
-                ld      a,(hl)
-        ENDIF
                 ld      de,$F381
                 ld      bc,$0C7D
                 ldir
@@ -1195,7 +1154,11 @@ init_ram:
                 ldir
                 ld      a,$08
                 ld      (RG8SAV),a
+        IF TARGET_XRX = YES
+                ld      a,R9_XRX + (LOCALE_INT >> 6)
+        ELSE
                 ld      a,LOCALE_INT >> 6
+        ENDIF
                 ld      (RG8SAV + 1),a
         ENDIF
 
@@ -1222,6 +1185,16 @@ init_ram:
                 ld      de,$F380
                 ld      bc,m_prim_end-m_rdprim
                 ldir
+        IF TARGET_XRX = YES
+                ld      hl,m_xrx_cl
+                ld      de,xrx_cl
+                ld      bc,m_xrx_cl_end-m_xrx_cl
+                ldir
+                ld      hl,m_xrx_rw
+                ld      de,xrx_rw
+                ld      bc,m_xrx_rw_end-m_xrx_rw
+                ldir
+        ENDIF
 
 ; Initialize table of screen 0
                 ld      hl,$0000
@@ -1326,10 +1299,7 @@ check_expanded:
 check_expanded_lp:
                 out     (PSL_STAT),a
         IF TARGET_XRX = YES
-                nop
-                nop
-                nop
-                nop
+                in      a,(PSL_STAT)    ; XRX: wait for the OUT (see slot.asm)
         ENDIF
                 ld      a,(SSL_REGS)
                 cpl
@@ -1369,10 +1339,7 @@ check_expanded_next:
                 ld      a,d             ; D = saved value from port $A8
                 out     (PSL_STAT),a
         IF TARGET_XRX = YES
-                nop
-                nop
-                nop
-                nop
+                in      a,(PSL_STAT)    ; XRX: wait for the OUT (see slot.asm)
         ENDIF
                 ld      (hl),b
                 inc     hl
@@ -1464,15 +1431,8 @@ rd_subpos:
 ; caution,already EI when call the rouine
 ; B = frequency of loop
 wait_b:
-        IF TARGET_XRX = YES
-                ; XRX (byte-neutral 4->4, was: halt / djnz wait_b / ret): with
-                ; VDP interrupts gated off during boot, the halt would sleep
-                ; forever - use a calibrated busy delay instead (B = frames).
-                call    xrx_wait_busy
-        ELSE
                 halt
                 djnz    wait_b
-        ENDIF
                 ret
 
 ;------------------------
@@ -2267,8 +2227,7 @@ rslreg:
 wslreg:
                 out     (PSL_STAT),a
         IF TARGET_XRX = YES
-                nop
-                nop
+                in      a,(PSL_STAT)    ; XRX: wait for the OUT (see slot.asm)
         ENDIF
                 ret
 
@@ -3334,136 +3293,6 @@ unk7E14_text:   db      "unknown@7E14",0
 ; FM Music Macro is calling this unknown routine.
                 ds      $7E6B - $
                 ret
-
-        IF TARGET_XRX = YES
-; === XRX CHECKPOINT 2: full standalone display bring-up (probe-proven) ===
-; Replaces c-bios init_vdp entirely: TEXT1 regs, full font upload, clear,
-; "XRX OK" message - the exact recipe that displayed flawlessly during the
-; OTIR/INIR probe sessions. DI the whole time, djnz pacing (memory-bus only).
-; 100% repeatable "XRX OK" here = everything below c-bios is solid, and the
-; instability lives inside init_vdp's own sequence (EI/keyint interleave).
-xrx_ck2:
-                di
-                xor     a               ; R0 = 0
-                ld      e,0
-                call    xrx2_wreg
-                ld      a,$10           ; R1 = TEXT1, display OFF
-                ld      e,1
-                call    xrx2_wreg
-                xor     a               ; R2 = name table @ $0000
-                ld      e,2
-                call    xrx2_wreg
-                ld      a,$01           ; R4 = pattern table @ $0800
-                ld      e,4
-                call    xrx2_wreg
-                ld      a,$F1           ; R7 = white on black
-                ld      e,7
-                call    xrx2_wreg
-                ld      a,$08           ; R9 = IL (composite encoder needs it)
-                ld      e,9
-                call    xrx2_wreg
-                ; upload full 2KB font to $0800
-                ld      hl,$0800
-                call    xrx2_setwr
-                ld      hl,B_Font
-                ld      bc,2048
-xrx2_fnt:
-                ld      a,(hl)
-                out     ($98),a
-                call    xrx2_dly
-                inc     hl
-                dec     bc
-                ld      a,b
-                or      c
-                jr      nz,xrx2_fnt
-                ; clear name table (960 spaces)
-                ld      hl,$0000
-                call    xrx2_setwr
-                ld      bc,960
-xrx2_clr:
-                ld      a,$20
-                out     ($98),a
-                call    xrx2_dly
-                dec     bc
-                ld      a,b
-                or      c
-                jr      nz,xrx2_clr
-                ; print "XRX OK" top-left
-                ld      hl,$0000
-                call    xrx2_setwr
-                ld      hl,xrx2_msg
-xrx2_pr:
-                ld      a,(hl)
-                or      a
-                jr      z,xrx2_on
-                out     ($98),a
-                call    xrx2_dly
-                inc     hl
-                jr      xrx2_pr
-xrx2_on:
-                ld      a,$50           ; R1 = TEXT1, display ON
-                ld      e,1
-                call    xrx2_wreg
-xrx2_halt:
-                di
-                halt
-                jr      xrx2_halt
-
-xrx2_wreg:                              ; A = value, E = register
-                out     ($99),a
-                call    xrx2_dly
-                ld      a,e
-                or      $80
-                out     ($99),a
-                call    xrx2_dly
-                ret
-xrx2_setwr:                             ; HL = VRAM write address
-                ld      a,l
-                out     ($99),a
-                call    xrx2_dly
-                ld      a,h
-                or      $40
-                out     ($99),a
-                call    xrx2_dly
-                ret
-xrx2_dly:                               ; >=9us, memory-bus only, saves BC/flags
-                push    bc
-                ld      b,$10
-xrx2_dly_lp:
-                djnz    xrx2_dly_lp
-                pop     bc
-                ret
-xrx2_msg:       db      "XRX OK",0
-; === END XRX CHECKPOINT 2 (kept as a gold-standard display test) ===
-
-; XRX: busy-wait replacement for wait_b's halt loop (VDP interrupts are off
-; during boot init, so halting on them would sleep forever).
-; B = frame count, ~16ms each. Preserves AF/DE.
-xrx_wait_busy:
-                push    af
-                push    de
-xrx_wb_frame:
-                ld      de,6000
-xrx_wb_in:
-                dec     de
-                ld      a,d
-                or      e
-                jr      nz,xrx_wb_in
-                djnz    xrx_wb_frame
-                pop     de
-                pop     af
-                ret
-
-; XRX: end of boot display work - enable VDP interrupts (R#1 IE0=1, display
-; on) via wrtvdp so the RG1SAV shadow stays in sync, then continue with
-; search_roms. Called in place of "call search_roms" (byte-neutral).
-xrx_int_on:
-                push    bc
-                ld      bc,$E001        ; R#1: 16K, display on, IE0=1
-                call    wrtvdp
-                pop     bc
-                jp      search_roms
-        ENDIF
 
                 ds      $8000 - $
 

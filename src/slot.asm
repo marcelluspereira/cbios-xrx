@@ -270,10 +270,7 @@ ssl_dup_lp:
                 or      h
                 out     (PSL_STAT),a
         IF TARGET_XRX = YES
-                nop
-                nop
-                nop
-                nop
+                in      a,(PSL_STAT)    ; XRX: wait for the OUT (see slot.asm)
         ENDIF
 
                 ld      a,(SSL_REGS)
@@ -286,10 +283,7 @@ ssl_dup_lp:
                 ld      a,l
                 out     (PSL_STAT),a
         IF TARGET_XRX = YES
-                nop
-                nop
-                nop
-                nop
+                in      a,(PSL_STAT)    ; XRX: wait for the OUT (see slot.asm)
         ENDIF
 
                 ; (SLTTBL + PP) <- RegC
@@ -317,6 +311,9 @@ chg_psl:
                 and     c
                 or      b
                 out     (PSL_STAT),a
+        IF TARGET_XRX = YES
+                in      a,(PSL_STAT)    ; XRX: wait for the OUT (see slot.asm)
+        ENDIF
 
                 pop     hl
                 ret
@@ -345,6 +342,9 @@ select_subslot:
                 and     $3F
                 or      l
                 out     (PSL_STAT),a
+        IF TARGET_XRX = YES
+                in      a,(PSL_STAT)    ; XRX: wait for the OUT (see slot.asm)
+        ENDIF
                 ; Shift mask and subslot according to page.
                 ld      a,e             ; A = PPE000SS
                 and     $03
@@ -372,6 +372,9 @@ select_subslot_next:
                 ; Restore original primary slot in page 3.
                 ld      a,c
                 out     (PSL_STAT),a
+        IF TARGET_XRX = YES
+                in      a,(PSL_STAT)    ; XRX: wait for the OUT (see slot.asm)
+        ENDIF
                 ; Update SLTTBL.
                 ld      a,d
                 and     $03             ; A = 000000SS
@@ -403,12 +406,18 @@ restore_subslot:
                 and     $3F
                 or      b
                 out     (PSL_STAT),a
+        IF TARGET_XRX = YES
+                in      a,(PSL_STAT)    ; XRX: wait for the OUT (see slot.asm)
+        ENDIF
                 ; Restore secondary slot.
                 ld      a,e
                 ld      (SSL_REGS),a
                 ; Restore original primary slot in page 3.
                 ld      a,c
                 out     (PSL_STAT),a
+        IF TARGET_XRX = YES
+                in      a,(PSL_STAT)    ; XRX: wait for the OUT (see slot.asm)
+        ENDIF
                 ; Update SLTTBL.
                 ld      a,d
                 and     $03             ; A = 000000SS
@@ -421,33 +430,67 @@ restore_subslot:
 
 ;--------------------------------
 
+        IF TARGET_XRX = YES
+; XRX: the Z380 goes on before an OUT has reached the I/O bus, so the next
+; memory access could still see the old slot. An IN waits for the OUT, and
+; $A8 gives back the value just written. The routines keep their addresses:
+; RDPRIM $F380, WRPRIM $F385, CLPRIM $F38C, CLPRM1 $F398. Nextor also needs a
+; RET at $F38B and $E9 (JP (HL)) at $F399. What does not fit goes to the USR7-9
+; vectors and the cassette variables (the XRX has no cassette).
+; The jumps are DB, because the code runs at another address.
+xrx_tail:       equ     $F386
+xrx_cl:         equ     $F3A8           ; USRTAB + 2 * 7
+xrx_rw:         equ     $F3FC           ; CS120
+
+m_rdprim:                               ; $F380
+                out     (PSL_STAT),a
+                db      $18,xrx_rw - $F384
+                nop
+m_wrprim:                               ; $F385: JR xrx_rw + 5. Its second byte
+                db      $18,$7A         ; is also LD A,D: xrx_tail, $F386
+                out     (PSL_STAT),a
+                in      a,(PSL_STAT)
+                ret                     ; $F38B
+m_clprim:                               ; $F38C
+                out     (PSL_STAT),a
+                in      a,(PSL_STAT)
+                ex      af,af'
+                call    cl_jp
+                ex      af,af'
+                pop     af
+                db      $18,xrx_cl - $F398
+m_cl_jp:                                ; $F398
+                jp      (ix)
+m_prim_end:
+
+m_xrx_cl:                               ; CLPRIM, the end
+                out     (PSL_STAT),a
+                in      a,(PSL_STAT)
+                ex      af,af'
+                ret
+m_xrx_cl_end:
+
+m_xrx_rw:                               ; RDPRIM, after the OUT
+                in      a,(PSL_STAT)
+                ld      e,(hl)
+m_xrx_rw_jr:
+                db      $18,xrx_tail - (xrx_rw + 5)
+                out     (PSL_STAT),a    ; WRPRIM: xrx_rw + 5 = $F401
+                in      a,(PSL_STAT)
+                ld      (hl),e
+                jr      m_xrx_rw_jr
+m_xrx_rw_end:
+        ELSE
 m_rdprim:
                 out     (PSL_STAT),a
-        IF TARGET_XRX = YES
-                nop
-                nop
-                nop
-                nop
-        ENDIF
                 ld      e,(hl)
                 jr      m_wrprm1
 m_wrprim:
                 out     (PSL_STAT),a
-        IF TARGET_XRX = YES
-                nop
-                nop
-                nop
-                nop
-        ENDIF
                 ld      (hl),e
 m_wrprm1:
                 ld      a,d
                 out     (PSL_STAT),a
-        IF TARGET_XRX = YES
-                nop
-                nop
-                nop
-        ENDIF
                 ret
 m_clprim:
                 out     (PSL_STAT),a
@@ -462,6 +505,7 @@ m_cl_jp:
                 jp      (ix)
 m_prim_end:
                 nop
+        ENDIF
 
 rdprim:         equ     $F380
 wrprim:         equ     rdprim+(m_wrprim-m_rdprim)

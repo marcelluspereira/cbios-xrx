@@ -123,4 +123,8 @@ NO:             equ     0
 ; BUILD OPTIONS (TARGET_XRX, XM_BUILD: YES or NO), written by the build.
                 include "../derived/asm/options.asm"
 
+; XRX: bits always set in the first value of VDP R#9: interlace and S0, for a
+; standard video line. Programs can still change R#9.
+R9_XRX:         equ     $18
+
 ; vim:ts=8:expandtab:filetype=z8a:syntax=z8a:
