@@ -1504,6 +1504,8 @@ sub_trap:
                 ex      af,af'
                 jp      0
 
+                ds      $3000 - $
+                include "xm_penguin.asm"       ; xm.asm reads it at $03F000
                 ds      $3800 - $       ; xm.asm uses $3800-$3840 of this segment
         ENDIF
 ; Empty space until end of page.

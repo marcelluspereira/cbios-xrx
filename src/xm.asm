@@ -183,6 +183,7 @@ xm_vdp:         db      0,$8F, 0,$AE, 0,$91, 0,$97, 0,$92, 0,$99, 0,$9A, 0,$9B
 xm_vdp_end:
 
 ; Called by the start-up when the screen works: does not return after a trap.
+PENGUIN_RAM:    equ     $C000           ; the program there is dead
 xm_trap_show:
                 db      $DD,$C3,$3A,0,$F8,3     ; LD A,($03F800)
                 cp      'T'
@@ -192,67 +193,215 @@ xm_trap_show:
                 ld      de,BUF
                 ld      bc,$3C
                 ldir
+                db      $FD,$C2,$21,0,$F0,3,0   ; LD HL,$0003F000: the penguin, in the
+                ld      de,PENGUIN_RAM          ; Sub-ROM's segment
+                ld      bc,$06C0
+                ldir
                 call    xm_zero
                 ei
 xm_trap_end:                            ; no linear addresses after this
-                ld      a,15
-                ld      (FORCLR),a
-                ld      a,8
-                ld      (BAKCLR),a
+                ; "Penguin Meditation", after the Amiga's screen. SCREEN 2 as
+                ; 32 x 24 characters: plain VRAM writes, no VDP commands.
+                ld      hl,$010F        ; white on black
+                ld      (FORCLR),hl
+                ld      a,1
                 ld      (BDRCLR),a
-                ld      a,40
-                ld      (LINL40),a
-                xor     a
+                inc     a
                 call    chgmod
+                call    disscr          ; until all is drawn
                 ld      ix,$0141        ; INIPLT: the program may have changed
                 call    extrom          ; the palette
-                ld      hl,xm_str_trap
-                call    prn_text
-                ld      hl,BUF+4        ; PC
-                call    xm_hex32
-                ld      hl,xm_str_bytes
-                call    prn_text
-                ld      hl,BUF+8
-                ld      b,4
-xm_show_byte:
-                ld      a,(hl)
-                call    xm_hex8
-                ld      a,' '
-                call    chput
-                inc     hl
-                djnz    xm_show_byte
-                ld      de,xm_str_regs
-                ld      hl,BUF          ; SP
-                call    xm_show_reg
-                ld      hl,BUF+$14      ; SR and the others
-                ld      b,10
-xm_show_lp:
-                call    xm_show_reg
-                djnz    xm_show_lp
-                ld      hl,xm_str_reset
-                call    prn_text
-                jp      hang_up_mode
+                di
+                ld      a,9             ; colour 9 = orange
+                out     (VDP_ADDR),a
+                ld      a,$90
+                out     (VDP_ADDR),a
+                ld      a,$70
+                out     (VDP_PALT),a
+                ld      a,4
+                out     (VDP_PALT),a
+                ei
 
-; Name at DE (5 characters), value at HL; both move on.
-xm_show_reg:
-                push    bc
-                ld      a,$0D
-                call    chput
-                ld      a,$0A
-                call    chput
-                ld      b,5
-xm_show_name:
-                ld      a,(de)
-                call    chput
-                inc     de
-                djnz    xm_show_name
+                ld      hl,$1800        ; spaces everywhere
+                ld      bc,$0300
+                ld      a,' '
+                call    filvrm
+                ld      hl,$1B00        ; no sprites
+                ld      bc,$0080
+                ld      a,$D0
+                call    filvrm
+                ld      hl,$2000        ; colours: red at the top, then white
+                ld      bc,$0800
+                ld      a,$81
+                call    filvrm
+                ld      hl,$2800
+                ld      bc,$1000
+                ld      a,$F1
+                call    filvrm
+                ld      de,0            ; the font, once for each third
+xm_show_font:
+                push    de
+                ld      hl,(CGPNT+1)
+                ld      bc,$0800
+                call    ldirvm
+                pop     de
+                ld      a,d
+                add     a,8
+                ld      d,a
+                cp      $18
+                jr      nz,xm_show_font
+
+                ; The frame: characters 1-8 of the first third
+                ld      hl,xm_frame_pat
+                ld      de,8
+                ld      bc,64
+                call    ldirvm
+                ld      hl,$1800
+                ld      a,1             ; left, middle and right of the top
+                call    xm_show_bar
+                ld      hl,$1880
+                ld      a,4             ; and of the bottom
+                call    xm_show_bar
+                ld      hl,$1820
+xm_show_frame:
+                ld      a,7             ; the sides
+                call    wrtvrm
+                ld      a,l
+                add     a,31
+                ld      l,a
+                ld      a,8
+                call    wrtvrm
+                inc     l
+                ld      a,l
+                cp      $80
+                jr      nz,xm_show_frame
+
+                ; The penguin: characters $80-$EB, 12 in a row, of all thirds
+                ; (it stands in the first two)
+                ld      de,$0400
+                ld      hl,PENGUIN_RAM
+                call    xm_show_two
+                ld      de,$2400
+                ld      hl,PENGUIN_RAM+$0360
+                call    xm_show_two
+                ld      hl,$18AA        ; row 5, column 10
+                ld      a,$80
+xm_show_penguin:
+                call    wrtvrm
+                inc     hl
+                inc     a
+                cp      $EC
+                jr      z,xm_show_text
+                ld      b,a
+                ld      a,l
+                and     $1F
+                cp      22
+                ld      a,b
+                jr      nz,xm_show_penguin
+                ld      bc,20
+                add     hl,bc
+                jr      xm_show_penguin
+
+xm_show_text:
+                ld      hl,xm_str_trap
+xm_show_line:
+                ld      e,(hl)          ; VRAM address, text, 0; address 0: end
+                inc     hl
+                ld      d,(hl)
+                inc     hl
+                ld      a,d
+                or      a
+                jr      z,xm_show_values
+                call    xm_show_string
+                jr      xm_show_line
+xm_show_values:
+                ld      hl,BUF+4        ; the number: PC and code
+                ld      de,$1868
                 call    xm_hex32
-                pop     bc
+                inc     de              ; (the point)
+                ld      hl,BUF+8
+                call    xm_show_code
+                ld      hl,xm_show_table
+xm_show_reg:
+                ld      e,(hl)          ; VRAM address, offset in BUF
+                inc     hl
+                ld      d,(hl)
+                inc     hl
+                ld      c,(hl)
+                inc     hl
+                ld      a,d
+                or      a
+                jr      z,xm_show_done
+                push    hl
+                ld      hl,BUF
+                ld      b,0
+                add     hl,bc
+                call    xm_hex32
+                pop     hl
+                jr      xm_show_reg
+
+xm_show_done:
+                call    enascr
+xm_blink:                               ; the frame, about once a second
+                ld      a,$81
+                call    xm_blink_half
+                ld      a,$11
+                call    xm_blink_half
+                jr      xm_blink
+xm_blink_half:
+                ld      hl,$2008
+                ld      bc,64
+                call    filvrm
+                ld      b,32
+xm_blink_wait:
+                halt
+                djnz    xm_blink_wait
                 ret
 
-; The 32 bits at (HL); HL = HL + 4.
-xm_hex32:
+; Row at HL: character A, 30 times A + 1, A + 2. HL ends in its last column.
+xm_show_bar:
+                call    wrtvrm
+                inc     a
+                ld      b,30
+xm_show_bar_lp:
+                inc     l
+                call    wrtvrm
+                djnz    xm_show_bar_lp
+                inc     l
+                inc     a
+                jp      wrtvrm
+
+; $0360 bytes at HL to DE and DE + $0800.
+xm_show_two:
                 push    hl
+                push    de
+                ld      bc,$0360
+                call    ldirvm
+                pop     de
+                pop     hl
+                ld      a,d
+                add     a,8
+                ld      d,a
+                ld      bc,$0360
+                jp      ldirvm
+
+; The text at HL to VRAM address DE; HL goes behind its 0.
+xm_show_string:
+                ld      a,(hl)
+                inc     hl
+                or      a
+                ret     z
+                call    xm_show_char
+                jr      xm_show_string
+xm_show_char:
+                ex      de,hl
+                call    wrtvrm
+                inc     hl
+                ex      de,hl
+                ret
+
+; The 32 bits at (HL) to VRAM address DE.
+xm_hex32:
                 inc     hl
                 inc     hl
                 inc     hl
@@ -262,11 +411,14 @@ xm_hex32_lp:
                 call    xm_hex8
                 dec     hl
                 djnz    xm_hex32_lp
-                pop     hl
+                ret
+xm_show_code:                           ; 4 bytes in their order
+                ld      b,4
+xm_show_byte:
+                ld      a,(hl)
+                call    xm_hex8
                 inc     hl
-                inc     hl
-                inc     hl
-                inc     hl
+                djnz    xm_show_byte
                 ret
 xm_hex8:
                 push    af
@@ -283,16 +435,67 @@ xm_hex4:
                 add     a,7
 xm_hex4_digit:
                 add     a,'0'
-                jp      chput
+                jr      xm_show_char
 
+xm_frame_pat:   db      0,0,0,0,$3F,$3F,$3F,$3F
+                db      0,0,0,0,$FF,$FF,$FF,$FF
+                db      0,0,0,0,$FC,$FC,$FC,$FC
+                db      $3F,$3F,$3F,$3F,0,0,0,0
+                db      $FF,$FF,$FF,$FF,0,0,0,0
+                db      $FC,$FC,$FC,$FC,0,0,0,0
+                db      $3C,$3C,$3C,$3C,$3C,$3C,$3C,$3C
+                db      $3C,$3C,$3C,$3C,$3C,$3C,$3C,$3C
+; VRAM address of a character = $1800 + row * 32 + column.
 xm_str_trap:
-                ;       [0123456789012345678901234567890123456789]
-                db      "THE PROGRAM HAS CRASHED",$0D,$0A,$0D,$0A
-                db      "Undefined instruction",$0D,$0A
-                db      "at   ",0
-xm_str_bytes:   db      $0D,$0A,"code ",0
-xm_str_regs:    db      "SP   SR   IY   IX   BC'  DE'  HL'  AF   BC   DE   HL   "
-xm_str_reset:   db      $0D,$0A,$0D,$0A,"Press RESET to go back to Nextor.",0
+                ;       [01234567890123456789012345678901]
+                dw      $1821
+                db      "Software failure. Press RESET.",0
+                dw      $1847
+                db      "Penguin Meditation",0
+                dw      $1867
+                db      "#        .",0
+                dw      $19E5
+                db      "Undefined instruction",0
+                dw      $1A24
+                db      "PC            SP",0
+                dw      $1A44
+                db      "AF            SR",0
+                dw      $1A64
+                db      "BC            BC'",0
+                dw      $1A84
+                db      "DE            DE'",0
+                dw      $1AA4
+                db      "HL            HL'",0
+                dw      $1AC4
+                db      "IX            IY",0
+                dw      0
+xm_show_table:                          ; BUF: SP, PC, code, 0, 0, SR IY IX ...
+                dw      $1A27
+                db      $04             ; PC
+                dw      $1A36
+                db      $00             ; SP
+                dw      $1A47
+                db      $2C             ; AF
+                dw      $1A56
+                db      $14             ; SR
+                dw      $1A67
+                db      $30             ; BC
+                dw      $1A76
+                db      $20             ; BC'
+                dw      $1A87
+                db      $34             ; DE
+                dw      $1A96
+                db      $24             ; DE'
+                dw      $1AA7
+                db      $38             ; HL
+                dw      $1AB6
+                db      $28             ; HL'
+                dw      $1AC7
+                db      $1C             ; IX
+                dw      $1AD6
+                db      $18             ; IY
+                dw      0
+                db      0
 xm_str_ended:   db      $0D,$0A,"Program ended."
                 db      $0D,$0A,"Press RESET to go back to Nextor.",0
         ENDIF

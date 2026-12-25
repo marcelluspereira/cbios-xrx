@@ -8,7 +8,7 @@
  *     --frames <n>       stop after n frames (60 per second)
  *     --ipf <n>          instructions per frame (there is no cycle count); default 60000
  *     --keys <file>      "frame key[+key...]" per line, held for 6 frames; names below
- *     --shot <n> <file>  write the SCREEN 5 picture at frame n (PPM)
+ *     --shot <n> <file>  write the picture at frame n (PPM): SCREEN 0, 1, 2 or 5
  *     --movie <n> <pfx>  write the picture every n frames, as <pfx><frame>.ppm
  *     --ram <file>       write the 4 MB RAM at the end
  *     --reset <file>     start with the RAM of an earlier --ram above 64 KB, as after the reset button
@@ -448,6 +448,26 @@ static uint8_t vdp_in(int p)
 	return v;
 }
 
+/* a dot of SCREEN 0 (40 columns), 1 or 2, without sprites; -1 in other modes */
+static int text_pixel(int x, int y)
+{
+	int m = (vreg[0] >> 1 & 7) << 2 | (vreg[1] >> 3 & 1) << 1 | (vreg[1] >> 4 & 1), bd = vreg[7] & 15, w = m == 1 ? 6 : 8, c, p;
+	if (m != 0 && m != 1 && m != 4) return -1;
+	y -= 10;
+	if (m == 1) x -= 8;
+	if (y < 0 || y >= 192 || x < 0 || x >= (m == 1 ? 240 : 256) || !(vreg[1] & 0x40)) return bd;
+	int ch = vram[(vreg[2] & 0x7F) << 10 | (y / 8 * (m == 1 ? 40 : 32) + x / w)], a = ch * 8 + y % 8;
+	if (m == 4) {
+		a |= y / 64 << 11;
+		p = vram[(vreg[4] & 0x3C) << 11 | a], c = vram[(vreg[10] & 7) << 14 | (vreg[3] & 0x80) << 6 | a];
+	} else {
+		p = vram[(vreg[4] & 0x3F) << 11 | a];
+		c = m == 1 ? vreg[7] : vram[(vreg[10] & 7) << 14 | vreg[3] << 6 | ch / 8];
+	}
+	c = p >> (7 - x % w) & 1 ? c >> 4 : c & 15;
+	return c ? c : bd;
+}
+
 static void shot(const char *f)
 {
 	FILE *o = fopen(f, "wb");
@@ -455,7 +475,8 @@ static void shot(const char *f)
 	fprintf(o, "P6\n256 212\n255\n");
 	for (int y = 0; y < 212; y++)
 		for (int x = 0; x < 256; x++) {
-			int c = pixel(x, (y + vreg[23]) % 256 + (vreg[2] >> 5 & 3) * 256);
+			int c = text_pixel(x, y);
+			if (c < 0) c = pixel(x, (y + vreg[23]) % 256 + (vreg[2] >> 5 & 3) * 256);
 			uint8_t rgb[3] = {(pal[c][0] >> 4 & 7) * 255 / 7, (pal[c][1] & 7) * 255 / 7, (pal[c][0] & 7) * 255 / 7};
 			fwrite(rgb, 1, 3, o);
 		}

@@ -84,11 +84,18 @@ both | restore_subslot | add | add hl,bc | safe: a small offset into a table in 
 main | xm_trap | block | otir | safe: the VDP table in the BIOS; xm_zero before it
 main | xm_peek | block | ldir | safe: 4 bytes from a checked linear address (all 32 bits meant) to 03F808h or 03F80Ch
 main | xm_peek_fill | step | inc de | safe: fills 4 bytes at 03F808h or 03F80Ch
-main | xm_vdp_end | block | ldir | safe: 3Ch bytes from 03F804h to BUF, below FFFFh; xm_zero after it
-main | xm_show_byte | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
-main | xm_show_name | step | inc de | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | xm_vdp_end | block | ldir *2 | safe: from 03F804h to BUF and from 03F000h to C000h-C6BFh; xm_zero after them
+main | xm_show_penguin | step | inc hl | safe: a VRAM address in the name table, 1800h-1AFFh
+main | xm_show_penguin | add | add hl,bc | safe: a VRAM address in the name table, 1800h-1AFFh
+main | xm_show_line | step | inc hl *2 | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | xm_show_values | step | inc de | safe: a VRAM address in the name table, 1800h-1AFFh
+main | xm_show_reg | step | inc hl *3 | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | xm_show_reg | add | add hl,bc | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+main | xm_show_string | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | xm_show_char | step | inc hl | safe: a VRAM address in the name table, 1800h-1AFFh
 main | xm_hex32 | step | inc hl *3 | safe: walks a table or text in the BIOS or the work area, below FFFFh
-main | xm_hex32_lp | step | dec hl, inc hl *4 | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | xm_hex32_lp | step | dec hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | xm_show_byte | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
 main | multiple_lp | step | dec de | fixed: DE = 0 (32 bits) in multiple_fin; it passes 0 when the caller gives 0
 main | multiple_lp | add | add hl,bc | fixed: xm_hl in multiple_fin
 main | chkram_go | stack | ld sp,hl | safe: the reset code sets the stack here; all 32 bits of HL were set
