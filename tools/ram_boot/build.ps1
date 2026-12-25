@@ -13,10 +13,11 @@ $com_name = if ($Output) { Split-Path -Leaf $Output } else { "RAMBOOT.COM" }
 New-Item -ItemType Directory -Force $out | Out-Null
 Push-Location $out
 try {
+    $def = @(); if ($Target -eq "xm") { $def = @("-DXM=1") }       # the mode that ramtest.asm must find
     foreach ($src in (Join-Path $here "ramboot.asm"), (Resolve-Path (Join-Path $root "." | ForEach-Object { if ([IO.Path]::IsPathRooted($Program)) { $Program } else { Join-Path $_ $Program } })).Path) {
         $f = [IO.Path]::GetFileNameWithoutExtension($src)
         $ErrorActionPreference = "Continue"
-        & $Sjasmplus --nologo --msg=war "--lst=$f.lst" "--inc=$here" ($src -replace "\\", "/") 2>&1 | Write-Output
+        & $Sjasmplus --nologo --msg=war "--lst=$f.lst" "--inc=$here" $def ($src -replace "\\", "/") 2>&1 | Write-Output
         if ($LASTEXITCODE -ne 0) { throw "$f.asm: assembly failed" }
         $ErrorActionPreference = "Stop"
     }

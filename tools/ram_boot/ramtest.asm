@@ -128,7 +128,7 @@ modes:  ld (mode),a
         ld (LINL40),a
         xor a
         call CHGMOD
-        SAY "C-BIOS IN SRAM, XRX TEST 1"
+        SAY "C-BIOS IN SRAM, XRX TEST 2"
         call crlf
         SAY "MODE VRAM ERR R9"
         ld hl,res
@@ -197,6 +197,12 @@ modes:  ld (mode),a
         IN0_A 11h
         call al
         CHK 0004h, "I/O CLOCK"
+        call cpumode
+    IFDEF XM
+        CHK 0080h, "EXTENDED MODE"
+    ELSE
+        CHK 0000h, "EXTENDED MODE"
+    ENDIF
 
         xor a
         ld hl,002Dh
@@ -365,7 +371,14 @@ live:   ld hl,(llive)
         SAY " KEY "
         ld a,(key)
         call hex8
-        call vramt
+        call cpumode            ; read again in each pass
+        ld a,l
+        or a
+        jr z,.native
+        SAY " XM"
+        jr .mode
+.native: SAY " NATIVE"
+.mode:  call vramt
         ei
         ld hl,(JIFFY)           ; the tone ends after 10 interrupts
         ld de,(jif)
@@ -397,6 +410,13 @@ live:   ld hl,(llive)
 ; ==== tools =======================================================================================
 callee: add a,5
         ld b,77h
+        ret
+
+cpumode: LDCTL_HL_SR             ; HL = 80h in Extended mode, 0 in Native mode
+        ld a,l
+        and 80h
+        ld l,a
+        ld h,0
         ret
 
 al:     ld l,a
