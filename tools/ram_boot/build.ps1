@@ -1,8 +1,8 @@
 # Build derived\ram_boot\RAMBOOT.COM: first "make.bat pasmo xrxram", then
 #   tools\ram_boot\build.ps1 [-Sjasmplus <path of sjasmplus.exe>]
 #   -Target xm: the Extended mode BIOS. -Program, -Output, -Loader: another program for 8000h, another
-#   file, another loader than ramboot.asm (tools\xm_check, tools\xmboot).
-param([string]$Target = "xrxram", [string]$Program = "", [string]$Output = "", [string]$Loader = "", [string]$Sjasmplus = (Join-Path $env:USERPROFILE "source\repos\starflight\tools\bin\sjasmplus\sjasmplus-1.24.1.win\sjasmplus.exe"))
+#   file; -Pack: pack the image, for start.inc with PACKED; another loader than ramboot.asm (tools\xm_check, tools\xmboot).
+param([string]$Target = "xrxram", [string]$Program = "", [string]$Output = "", [string]$Loader = "", [switch]$Pack, [string]$Sjasmplus = (Join-Path $env:USERPROFILE "source\repos\starflight\tools\bin\sjasmplus\sjasmplus-1.24.1.win\sjasmplus.exe"))
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent (Split-Path -Parent $here)
@@ -29,6 +29,16 @@ try {
         $b = [IO.File]::ReadAllBytes($p[0])
         if ($p[1] -and $b.Length -ne $p[1]) { throw "$($p[0]): wrong size" }
         [Array]::Copy($b, 0, $img, $at, $b.Length); $at += $p[1]
+    }
+    if ($Pack) {                                # see start.inc
+        $n = 0xCC00 / 256; $flag = New-Object byte[] $n; $val = New-Object byte[] $n
+        $pages = New-Object IO.MemoryStream
+        for ($i = 0; $i -lt $n; $i++) {
+            $page = New-Object byte[] 256; [Array]::Copy($img, 256 * $i, $page, 0, 256); $val[$i] = $page[0]
+            if (@($page | Select-Object -Unique).Count -eq 1) { $flag[$i] = 1 } else { $pages.Write($page, 0, 256) }
+        }
+        $len = 2 + 2 * $n + $pages.Length
+        $img = [byte[]](($len -band 255), ($len -shr 8)) + $flag + $val + $pages.ToArray()
     }
     $sum = 0; foreach ($v in $img) { $sum += $v }; $sum = $sum -band 0xFFFF
     $com = [IO.File]::ReadAllBytes(("$out\" + [IO.Path]::GetFileNameWithoutExtension($Loader) + ".bin")) + $img + [byte[]](($sum -band 255), ($sum -shr 8))

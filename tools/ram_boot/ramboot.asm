@@ -2,7 +2,7 @@
 ; One way: RESET brings the flash BIOS and Nextor back. Run it again then: it writes the test's log to
 ; RAMBOOT.TXT. build.ps1 joins this file (0100h-05FFh), the main BIOS, the Sub-ROM, the test and a sum.
 ;
-; SRAM used: mapper segments 0-3 and 15, linear 3D0000h (the copy) and 3E0000h (the log). The RAM disk
+; SRAM used: mapper segments 0-3 and 15, linear 3F0000h (the copy) and 3E0000h (the log). The RAM disk
 ; (100000h-267FFFh) is left alone.
         output "ramboot.bin"
         include "../xm_test/z380.inc"

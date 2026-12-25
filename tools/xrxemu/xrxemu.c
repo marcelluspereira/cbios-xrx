@@ -14,6 +14,8 @@
  *     --reset <file>     start with the RAM of an earlier --ram above 64 KB, as after the reset button
  *     --lines <hex>      the address lines that reach the SRAM, e.g. 3FFFFF: 4 MB, 7FFFFF: 8 MB; addresses above
  *                        4 MB are allowed then. --short <n> <m>: An and Am touch each other (OR).
+ *     --ramdisk          drive A: is the RAM disk: sector 0, read with RDDRV, is what lies at 100000h
+ *     --dirtydisk        DOS holds a RAM disk sector that it writes to 100000h at the first FLUSH
  *     --stuck <hex> <hex> this SRAM byte always reads these bits as 1
  *     --text <file>      write the text screen (40 or 32 x 24) at the end
  *     --strict <sym>     for a BIOS of make.bat pasmo xm (its .sym file), in Extended mode: stop when BIOS code
@@ -584,6 +586,7 @@ static void out(x80_state_t *c, ioaddress_t p, uint8_t v)
 
 /* ---- MSX-DOS 2 ---------------------------------------------------------------------------- */
 static FILE *fh[64];
+static uint16_t dta = 0x80; static bool ramdisk, dirtydisk;
 static uint8_t segused[16] = {1, 1, 1, 1, [14] = 1, [15] = 1};   /* TPA and DOS itself */
 #define A cpu.a
 #define IN_XM (cpu.z380.sr & X80_Z380_SR_XM)
@@ -644,6 +647,7 @@ static void bdos(void)
 		next++;
 		break; }
 	case 0x5F: case 0x45: case 0x46: case 0x64:
+		if (f == 0x5F && dirtydisk) { memset(ram + 0x100000, 0xE5, 512); dirtydisk = false; }
 		if (f == 0x45 && h < 64 && fh[h]) { fclose(fh[h]); fh[h] = NULL; }
 		break;
 	case 0x43: case 0x44:
@@ -674,7 +678,11 @@ static void bdos(void)
 		LOW(cpu.de, pos >> 16);
 		break;
 	case 0x6F: LOW(cpu.bc, 0x0231); LOW(cpu.de, 0x0231); break;
-	case 0x0E: break;                       /* SELDSK: there is only A: */
+	case 0x0E: case 0x1A: if (f == 0x1A) dta = de; break;   /* SELDSK: there is only A: */
+	case 0x19: break;                       /* CURDRV */
+	case 0x73:                              /* RDDRV: sector 0 only; --ramdisk: A: is the RAM disk at 100000h */
+		for (n = 0; n < 512; n++) wr(&cpu, (dta + n) & 0xFFFF, ramdisk ? ram[0x100000 + n] : n * 7);
+		break;
 	case 0x6B: {                            /* GENV: PROGRAM only, others are empty */
 		char name[64], val[300] = "";
 		for (n = 0; n < 63 && (name[n] = rd(&cpu, (hl + n) & 0xFFFF)); n++);
@@ -1069,6 +1077,8 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--movie")) { movie_every = atol(argv[++i]); movie_pfx = argv[++i]; }
 		else if (!strcmp(argv[i], "--shot")) { shots[n_shot].f = atol(argv[++i]); shots[n_shot++].name = argv[++i]; }
 		else if (!strcmp(argv[i], "--reset")) resetfile = argv[++i];
+		else if (!strcmp(argv[i], "--ramdisk")) ramdisk = true;
+		else if (!strcmp(argv[i], "--dirtydisk")) dirtydisk = true;
 		else if (!strcmp(argv[i], "--text")) textfile = argv[++i];
 		else if (!strcmp(argv[i], "--lines")) lines = strtoul(argv[++i], NULL, 16);
 		else if (!strcmp(argv[i], "--short")) { short_a = 1u << atoi(argv[++i]); short_b = 1u << atoi(argv[++i]); }

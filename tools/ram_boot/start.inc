@@ -1,9 +1,15 @@
 ; For RAMBOOT and XMBOOT: check the machine and the file, then replace Nextor by the BIOS in the .COM.
 RDSLT   equ 000Ch
 EXPTBL  equ 0FCC1h
-IMG     equ 0600h               ; main 8000h, sub 4000h, program 0C00h, sum 2
-IMGLEN  equ 0CC00h
-COPY    equ 3D0000h
+IMGLEN  equ 0CC00h              ; the image: main 8000h, sub 4000h, program 0C00h
+COPY    equ 3F0000h
+    IFNDEF PACKED
+IMG     equ 0600h               ; the image, then its sum (2)
+    ELSE
+; Packed (build.ps1 -Pack), at IMG: length of all this (2); 204 flags, 1 = a page of 256 equal bytes; 204 values of these;
+; the other pages; then the sum (2).
+PAGES   equ IMGLEN / 256
+    ENDIF
 STUB    equ 0D300h              ; the last step runs in page 3
 
 ; Z = fine; else DE = the message
@@ -20,7 +26,11 @@ machine: ld a,(EXPTBL)
         ret
 
 imgsum: ld hl,IMG               ; the sum of the image, as read from the card
+    IFNDEF PACKED
         ld bc,IMGLEN
+    ELSE
+        ld bc,(IMG)
+    ENDIF
         ld de,0
 .s:     ld a,(hl)
         add a,e
@@ -46,11 +56,41 @@ m_sum:  db "The file was read wrong. Stopped.", 13, 10, "$"
 ; ---- from here on Nextor is gone ----
 go:     di
         im 1
+    IFNDEF PACKED
         ld hl,IMG
         LDL_DE COPY
         ld bc,IMGLEN
         ldir
         LDL_DE 0
+    ELSE
+        LDL_DE COPY
+        ld hl,IMG + 2 + 2 * PAGES
+        exx
+        LDL_HL IMG + 2          ; (the alternate upper halves can hold anything)
+        LDL_DE PAGES
+        ld b,PAGES
+.page:  ld a,(hl)
+        or a
+        push hl
+        add hl,de               ; (keeps Z)
+        ld a,(hl)
+        pop hl
+        inc hl                  ; (keeps Z)
+        exx
+        ld bc,256
+        jr nz,.fill
+        ldir
+        jr .next
+.fill:  ld b,c                  ; 0 = 256 times
+.f:     ld (de),a
+        inc de
+        djnz .f
+.next:  exx
+        djnz .page
+        exx
+        LDL_DE 0
+        call patch
+    ENDIF
         ld hl,stub
         ld de,STUB
         ld bc,stub_end - stub
