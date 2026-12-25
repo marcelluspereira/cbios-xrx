@@ -651,6 +651,10 @@ romid:
 ; Registers: All
 ; Remark   : After this, a jump must be made to INIT, for further initialisation.
 chkram:
+        IF XM_BUILD = YES
+                jp      xm_start        ; a trap comes here too
+chkram_go:
+        ENDIF
         IF TARGET_XRX = YES
                 ; Z380 on-chip registers, written with OUT0 (n),A.
                 xor     a
@@ -817,6 +821,9 @@ chkram_select:
                 ei
 
                 call    initio
+        IF XM_BUILD = YES
+                call    xm_trap_show
+        ENDIF
 
         IF TARGET_XRX = NO
                 ; (The XRX has no logo ROM: slot 0 repeats the main ROM at $8000.)
@@ -929,7 +936,17 @@ vramsize_done:
 ;                jp      disk_intr
 ;                ret                     ; goto stack_error
 
+        IF XM_BUILD = YES
+                ld      a,(SCRMOD)
+                cp      2
+                ld      a,40
+                ld      (LINL40),a
+                ld      a,0
+                call    nc,chgmod       ; keep a text screen as it is
+                ld      hl,xm_str_ended
+        ELSE
                 ld      hl,str_nocart
+        ENDIF
                 call    prn_text
 
                 jp      hang_up_mode

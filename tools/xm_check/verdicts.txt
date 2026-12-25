@@ -81,9 +81,17 @@ main | vram_clear_lp | step | dec bc | safe: starts above 0 and ends at 0, never
 both | select_subslot_lp | add | add hl,hl *2 | safe: a slot mask of 8 bits, shifted within HL
 both | select_subslot_next | add | add hl,bc | safe: a small offset into a table in the BIOS or the work area, below FFFFh
 both | restore_subslot | add | add hl,bc | safe: a small offset into a table in the BIOS or the work area, below FFFFh
+main | xm_trap | block | otir | safe: the VDP table in the BIOS; xm_zero before it
+main | xm_peek | block | ldir | safe: 4 bytes from a checked linear address (all 32 bits meant) to 03F808h or 03F80Ch
+main | xm_peek_fill | step | inc de | safe: fills 4 bytes at 03F808h or 03F80Ch
+main | xm_vdp_end | block | ldir | safe: 3Ch bytes from 03F804h to BUF, below FFFFh; xm_zero after it
+main | xm_show_byte | step | inc hl | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | xm_show_name | step | inc de | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | xm_hex32 | step | inc hl *3 | safe: walks a table or text in the BIOS or the work area, below FFFFh
+main | xm_hex32_lp | step | dec hl, inc hl *4 | safe: walks a table or text in the BIOS or the work area, below FFFFh
 main | multiple_lp | step | dec de | fixed: DE = 0 (32 bits) in multiple_fin; it passes 0 when the caller gives 0
 main | multiple_lp | add | add hl,bc | fixed: xm_hl in multiple_fin
-main | chkram | stack | ld sp,hl | safe: the reset code sets the stack here; all 32 bits of HL were set
+main | chkram_go | stack | ld sp,hl | safe: the reset code sets the stack here; all 32 bits of HL were set
 main | callf | stack | pop of the return address | fixed: the return address is popped and pushed with DDIR LW
 main | subrom | stack | pop of the return address | safe: the caller of SUBROM pushed IX before its JP (MSX rule)
 main | inlin_break | stack | pop of the return address | fixed: a second POP drops the other half of the return address

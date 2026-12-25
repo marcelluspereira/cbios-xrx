@@ -49,6 +49,10 @@ xrx build and tools/xrxemu/build.sh:
   tools/xm_check/run.sh         the same BIOS calls in Native and Extended mode
   tools/xm_check/selftest.py    do these checks notice broken code?
 
+XMBOOT.COM (derived/xmboot) starts this BIOS and a demonstration from Nextor;
+tools/xmboot/run_emu.sh tests it in the emulator:
+  powershell -ExecutionPolicy Bypass -File tools\xmboot\build.ps1
+
 The produced ROM files are located in the directory "derived/bin", which will
 be automatically created. You can find symbol listings in "derived/lst", they
 are useful for debugging.

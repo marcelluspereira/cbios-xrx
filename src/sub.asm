@@ -46,6 +46,14 @@ MODEL_MSX:      equ     MODEL_SUBROM
                 dw      0               ; Device handler.
 ; $0008
                 ds      $0008 - $,$C9
+        IF XM_BUILD = YES
+                ; An undefined instruction while this is in page 0 arrives at
+                ; $0000 (which only changes B) and here: go on in the main BIOS.
+                db      $DD,$C3         ; DDIR IB: JP $03C000 + sub_trap, the
+                db      $C3             ; same code at its linear address
+                dw      $C000+sub_trap
+                db      3
+        ENDIF
 
 ; $0010 CHRGTR
                 ds      $0010 - $,0
@@ -1487,6 +1495,17 @@ wrtclk:
                 pop     bc
                 ret
 
+        IF XM_BUILD = YES
+sub_trap:
+                ex      af,af'
+                ld      a,3             ; the main BIOS's segment
+                out     (MAP_REG1),a
+                in      a,(PSL_STAT)    ; wait for the OUT
+                ex      af,af'
+                jp      0
+
+                ds      $3800 - $       ; xm.asm uses $3800-$3840 of this segment
+        ENDIF
 ; Empty space until end of page.
                 ds      $4000 - $
 

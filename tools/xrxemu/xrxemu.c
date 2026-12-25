@@ -189,6 +189,7 @@ static int page_sub(int page) { return subslots >> (page * 2) & 3; }
 /* --strict */
 static bool strict;
 static uint8_t st_op;                               /* its opcode, after any DDIR */
+static uint32_t st_trap, st_trap_end;               /* the crash screen may read linear memory */
 static uint32_t st_pc, st_callf, st_keyint, st_calslt, st_frame[0x10000];     /* return address pushed at each SP */
 static long n_strict, n_frames;
 static bool own_bios(void) { return ram[3 * 0x4000] != 0xC3; }      /* DOS has a JP at 0000h */
@@ -196,7 +197,7 @@ static bool in_bios(uint32_t a) { return a < 0x8000 && (slots & 15) == 15 && (su
 static void strict_mem(uint32_t a, bool write)
 {
 	if (!strict || !(cpu.z380.sr & X80_Z380_SR_XM) || !in_bios(st_pc) || !own_bios()) return;
-	if (a >= 0x10000 && a - cpu.sp + 64 > 128 && !(st_pc >= st_callf && st_pc < st_callf + 32))
+	if (a >= 0x10000 && a - cpu.sp + 64 > 128 && !(st_pc >= st_callf && st_pc < st_callf + 32) && !(st_pc >= st_trap && st_pc < st_trap_end))
 		die("strict: BIOS code at %04X %s linear memory at %06X", st_pc, write ? "writes" : "reads", a);
 	if (write && a < 0x8000)
 		die("strict: BIOS code at %04X writes to the BIOS, %04X", st_pc, a);
@@ -789,6 +790,8 @@ static void load_strict(const char *f)
 		if (sscanf(line, "%4x: label %127s", &a, name) == 2) {
 			if (!strcmp(name, "callf")) st_callf = a;
 			if (!strcmp(name, "keyint")) st_keyint = a;
+			if (!strcmp(name, "xm_start")) st_trap = a;
+			if (!strcmp(name, "xm_trap_end")) st_trap_end = a;
 			if (!strcmp(name, "calslt_restore")) st_calslt = a;
 		}
 	fclose(i);
@@ -1145,14 +1148,14 @@ int main(int argc, char **argv)
 		st_op = op;
 		for (uint32_t q = old; strict && (st_op & 0xDF) == 0xDD && (rd(&cpu, q + 1) & 0xFC) == 0xC0; ) st_op = rd(&cpu, q += 2);
 		bool good = z380_step(&cpu, false);
-		if (!good && strict && IN_XM) die("strict: undefined opcode at %06X", old);
+		if (!good && strict && IN_XM && in_bios(old)) die("strict: undefined opcode in the BIOS at %06X", old);
 		if (strict && IN_XM) strict_step(sp0);
 		if (!good && !IN_XM) {
 			cpu.pc = old;
 			die("undefined opcode %02X %02X %02X %02X", op, rd(&cpu, (old + 1) & 0xFFFF), rd(&cpu, (old + 2) & 0xFFFF), rd(&cpu, (old + 3) & 0xFFFF));
 		}
 		if (op == 0x76 && !(cpu.z380.sr & X80_Z380_SR_IEF1)) die("HALT with interrupts off");
-		if (op == 0x76) instr += ipf - instr % ipf - 1;
+		if (op == 0x76 && !(vstat[0] & 0x80 && vreg[1] & 0x20)) instr += ipf - instr % ipf - 1;     /* to the next frame, unless the interrupt waits already */
 		if (vstat[0] & 0x80 && vreg[1] & 0x20 && cpu.z380.sr & X80_Z380_SR_IEF1 && op != 0xFB) {
 			if (op == 0x76) cpu.pc++;       /* leave the HALT */
 			uint32_t back = cpu.pc;
