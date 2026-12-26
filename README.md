@@ -67,7 +67,7 @@ The macros you will need most:
 | `src` | the C-BIOS source. Changes for the board are between `IF TARGET_XRX = YES` and `ENDIF` (or `RAM_BUILD`, `XM_BUILD`) |
 | `src/xrx` | source files that exist only in this fork |
 | `tools` | loaders, the kit for programs, the emulator and the tests |
-| `doc` | documentation |
+| `doc` | documentation; the changes are in [CHANGELOG.md](CHANGELOG.md) |
 | `configs` | configurations for MSX emulators |
 | `derived` | everything that a build makes; not in the repository |
 
