@@ -14,7 +14,7 @@ For the changes in C-BIOS itself, see its [website](https://cbios.sourceforge.ne
 - XMBOOT gives programs a number that differs at each start, for random numbers (`XM_SEED`).
 - Penguin Adrift: the pirate ship sails under the flag of the Dutch West India Company.
 - The source files that exist only in this fork are now in `src/xrx`. The ROMs are the same as before.
-- New README, and this changelog.
+- New README, with the limitations, and this changelog.
 
 ## 2026-12-25
 

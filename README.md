@@ -60,6 +60,34 @@ The macros you will need most:
 
 `LDL_HL` and the other macros for single Z380 instructions are in [tools/xm_test/z380.inc](tools/xm_test/z380.inc), which `xm.inc` includes.
 
+### ⚠️ Limitations
+
+**From C-BIOS itself, in all builds**
+
+- **There is no MSX-BASIC.** BASIC programs don't run, and neither do programs that call BASIC routines. C-BIOS is mainly made for cartridge games.
+- There is no cassette support, and the disk ROM in the source is unfinished. The XRX uses Nextor for files.
+- Some BIOS calls do nothing: function key display, touch pad and paddles, the drawing helpers for BASIC, copying pictures between disk and VRAM, and kanji printing.
+
+**In Extended mode**
+
+- Only programs written for it run; normal MSX and Nextor programs don't.
+- There are no files after the start: a program is loaded as a whole, up to 3.7 MB. Only RESET goes back to Nextor.
+- BIOS calls use only the first 64 KB of memory and need bits 31-16 of the registers to be 0.
+- Undefined instructions, including most undocumented Z80 ones, stop the program.
+
+[doc/xm-programs.md](doc/xm-programs.md) has the full rules.
+
+**On the present XRX prototype**
+
+- VDP commands to video pages 0-1 also write to pages 2-3.
+- The last byte of each 64 KB of memory can't be used.
+- The C-BIOS logo is not shown at the start.
+
+**Not tested yet**
+
+- On the board: hardware sprites, and the sound by ear.
+- In Extended mode: printer output, the NMI, and the BIOS call `BLTMV`.
+
 ### 📁 Where things are
 
 | Directory | Contents |
