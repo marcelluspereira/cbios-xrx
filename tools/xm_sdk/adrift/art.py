@@ -322,9 +322,10 @@ def ship(p, glass=0, stern=0):                  # sails to the left; its captain
     p.line(ORANGE, [(-58, -22), (-36, -22), (-32, -18), (31, -18), (34, -30), (56, -30)], 1).line(BLACK, [(-52, -11), (49, -11)], .6).line(BLACK, [(-47, -4), (47, -4)], .6)
     for x in -26, -10, 6, 22: p.ell(BLACK, x, -8, 3, 3).ell(DISC, x, -8, 1.6, 1.6)
     p.ell(BLACK, -44, -26, 8, 7).ell(BROWN, -44, -36, 8, 8).line(BLACK, [(-52, -30), (-36, -30)], .5)
-    for m in -1, 1: p.line(WHITE, [(-46 + m * 2.6, -32), (-46 + m * 3, -26)], 1.1).ell(SHADE, -46 + m * 3, -34, 3.7, 2.8)
-    p.ell(BLACK, -46, -36, 1.6, 1.2).ell(BLACK, -43, -39, 1.1, 1.3).poly(BLACK, [(-55, -42), (-33, -42), (-37, -47), (-44, -51), (-51, -47)]).ell(WHITE, -44, -45.5, 1.7, 1.7)
-    if glass: p.line(BLACK, [(-49, -39), (-54, -37)], 2).line(DISC, [(-55, -37), (-63, -33)], 2.4).ell(WHITE, -64, -32.5, 1.2, 2)
+    for m in -1, 1: p.line(WHITE, [(-46 + m * 2.6, -32), (-46 + m * 3, -26)], 1.1).ell(BLACK, -46 + m * 3, -33, 4.7, 3.6)
+    for m in -1, 1: p.ell(WHITE, -46 + m * 3, -33, 3.7, 2.6).ell(WHITE, -45.5 + m * 3.5, -39.5, 1.8, 1.8).ell(BLACK, -46 + m * 3.5, -39.5, .6, 1.1)
+    p.ell(BLACK, -46, -35.5, 1.6, 1.2).poly(BLACK, [(-55, -42), (-33, -42), (-37, -47), (-44, -51), (-51, -47)]).ell(WHITE, -44, -45.5, 1.7, 1.7)
+    if glass: p.line(DISC, [(-55, -38.5), (-64, -35)], 2.2).line(BLACK, [(-52.5, -41), (-52, -37.5)], .9).line(BLACK, [(-59, -39), (-58, -34.5)], .6).line(BLACK, [(-66, -37), (-65, -32)], .9)
     p.cut(0).line(WHITE, [(-54, 0), (50, 0)], 1).line(LIGHT, [(-46, 2), (44, 2)], .8)
     if stern: p.a[:, :p.N - 40] = -1            # its bow has left the screen
     return p

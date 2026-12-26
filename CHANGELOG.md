@@ -5,6 +5,11 @@ For the changes in C-BIOS itself, see its [website](https://cbios.sourceforge.ne
 
 "Tested on the board" means on the XRX prototype. The rest was tested only in an emulator or by comparing ROMs.
 
+## After release 0.1.1
+
+### Fixed
+- Penguin Adrift: the pirate captain keeps both eyes when he uses his spyglass, and his whiskers stand out from the sky.
+
 ## 0.1.1 (2026-12-26)
 
 ### Changed
