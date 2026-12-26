@@ -5,7 +5,7 @@ For the changes in C-BIOS itself, see its [website](https://cbios.sourceforge.ne
 
 "Tested on the board" means on the XRX prototype. The rest was tested only in an emulator or by comparing ROMs.
 
-## After release 0.1.1
+## 0.1.2 (2026-12-26)
 
 ### Fixed
 - Penguin Adrift: the pirate captain keeps both eyes when he uses his spyglass, and his whiskers stand out from the sky.
@@ -34,7 +34,7 @@ For the changes in C-BIOS itself, see its [website](https://cbios.sourceforge.ne
 - **XMBOOT.COM** starts the Extended mode BIOS from Nextor. Without a file name it runs a demonstration with a memory test; with one, it loads a program of up to 3.7 MB. Tested on the board; the memory test found 4096 KB without errors.
 - **Penguin Meditation**: a crash screen with the address and the registers, shown when a program in Extended mode runs an undefined instruction.
 - **Kit for Extended mode programs** in `tools/xm_sdk`: macros, a packer, an example and a guide, [doc/xm-programs.md](doc/xm-programs.md).
-- **Penguin Adrift**, a screen saver with twelve scenes, as a larger example.
+- **Penguin Adrift**, a screen saver with twelve scenes, as a larger example. Tested on the board on 2026-12-26, in its present version.
 - Tests: comparison with the official ROMs (`tools/check_build.ps1`), BIOS calls in Native and Extended mode (`tools/xm_check`), and the standard and XRX builds in openMSX (`tools/bios_test`).
 
 ### Changed
