@@ -1,5 +1,5 @@
 ; Penguin Adrift: a screen saver for the XRX in the Z380's Extended mode. A penguin lives on an ice floe in a warm sea;
-; small scenes follow each other, by day and by night. Start: XMBOOT ADRIFT.XM. Build: build.ps1 here.
+; small scenes follow each other, by day and by night. Start: XMBOOT ADRIFT.XMX. Build: build.ps1 here.
 ;   0-9 a scene   P, U the two rare ones   SPACE the next one   S sound on/off   T timing on/off   ESC end
 ;
 ; SCREEN 5, page 0, written by the CPU only: no VDP commands (on the present board those to pages 0-1 also write to

@@ -10,10 +10,10 @@ start. Only RESET brings Nextor back. XMBOOT warns the user and asks first.
 
     powershell -ExecutionPolicy Bypass -File tools\xm_sdk\build.ps1
 
-This makes `derived\xm_sdk\EXAMPLE.XM` from `tools\xm_sdk\example.asm`, a good file to start from. For your own:
+This makes `derived\xm_sdk\EXAMPLE.XMX` from `tools\xm_sdk\example.asm`, a good file to start from. For your own:
 `build.ps1 -Source C:\...\game.asm -Title "My game"`. It needs sjasmplus (`-Sjasmplus <path>`). On the XRX:
 
-    XMBOOT EXAMPLE.XM
+    XMBOOT EXAMPLE.XMX
 
 If the program uses 100000h or higher, XMBOOT also warns that the RAM disk will be erased. It must then be
 started from the SD card, not from the RAM disk.
@@ -28,7 +28,7 @@ Build it (`art.py` needs Python 3 with numpy, for example in WSL):
     python3 tools/xm_sdk/adrift/art.py
     powershell -ExecutionPolicy Bypass -File tools\xm_sdk\adrift\build.ps1
 
-`XMBOOT ADRIFT.XM` starts it. Keys: 0-9 a scene, P and U the two rare ones, SPACE the next one, S sound, T timing, ESC end. The timing shows the
+`XMBOOT ADRIFT.XMX` starts it. Keys: 0-9 a scene, P and U the two rare ones, SPACE the next one, S sound, T timing, ESC end. The timing shows the
 interrupts that the last step needed (6 or more is too long), and how many steps were late.
 The rare scenes come by themselves only after a full day of scenes: P with a chance of 1 %, U with 5 %.
 `test.py` there compares the screen in the emulator with the pictures; `speed.py` estimates the time on the board.
@@ -85,13 +85,16 @@ with all bits, but must leave the upper halves of IX, IY and the alternate regis
 
 `build.ps1` makes one block at 040000h. `xmpack.ps1` joins up to 8 files, each with its own address:
 
-    tools\xm_sdk\xmpack.ps1 -Output GAME.XM -Title "My game" -Start 040000 `
+    tools\xm_sdk\xmpack.ps1 -Output GAME.XMX -Title "My game" -Start 040000 `
         -Blocks "code.bin@040000,pictures.bin@080000,music.bin@140000" -MemoryEnd 300000
 
 `-MemoryEnd` is the first address after all memory the program uses, if it uses more than its files. XMBOOT
 needs it for the RAM disk warning. Addresses are hexadecimal and even.
 
-## The .XM file
+## The .XMX file
+
+This is this project's own format, made for XMBOOT, and not an MSX standard. XMBOOT recognizes a program by the header, not by
+the extension. In release 0.1 the extension was `.XM`; those files still work.
 
 A header of 128 bytes, then the data of all blocks. Low byte first.
 

@@ -1,7 +1,7 @@
 ; XMBOOT.COM: start the Extended mode C-BIOS (make.bat pasmo xm) in the XRX's SRAM, from Nextor, and with it a
 ; program. Nothing is flashed. One way: RESET brings the flash BIOS and Nextor back.
 ;   XMBOOT              the demonstration inside this file (xmdemo.asm, at 8000h)
-;   XMBOOT GAME.XM      a program file: made by tools/xm_sdk/xmpack.ps1, see doc/xm-programs.md
+;   XMBOOT GAME.XMX      a program file: made by tools/xm_sdk/xmpack.ps1, see doc/xm-programs.md
 ; build.ps1 joins this file, the packed BIOS and demonstration, and a sum.
 ;
 ; SRAM used: mapper segments 0-3 and 15, linear 3F0000h (the copy), and what the program file asks for.

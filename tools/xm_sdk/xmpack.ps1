@@ -1,5 +1,5 @@
 # Make a program file for XMBOOT.COM. Guide: doc\xm-programs.md
-#   xmpack.ps1 -Output GAME.XM -Start 040000 -Title "My game" -Blocks "code.bin@040000,pictures.bin@100000"
+#   xmpack.ps1 -Output GAME.XMX -Start 040000 -Title "My game" -Blocks "code.bin@040000,pictures.bin@100000"
 #              [-MemoryEnd 300000]    the first address after all memory the program uses, if it is more than the files
 # Addresses are hexadecimal. 1 to 8 blocks, at 040000-3EFFFF.
 param([Parameter(Mandatory)][string]$Output, [Parameter(Mandatory)][string]$Start, [Parameter(Mandatory)][string[]]$Blocks,

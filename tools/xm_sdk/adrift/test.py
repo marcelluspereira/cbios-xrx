@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test ADRIFT.XM in the emulator: each scene, stopped at some moments; the screen must be the picture that art.py composes
+"""Test ADRIFT.XMX in the emulator: each scene, stopped at some moments; the screen must be the picture that art.py composes
 from the player's own list of actors. test.py [folder for pictures]"""
 import os, struct, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -16,7 +16,7 @@ def run1(name, keys, frames):
     d = W.name + '/' + name; open(d + '.k', 'w').write('%d y\n' % (40 + 37 * int(name[5:]) if name.startswith('days') else 40) + keys)       # when Y is pressed gives the random numbers
     p = subprocess.run([R + 'xrxemu/xrxemu', '--dir', R + 'xm_sdk', '--ipf', '20000' if name.startswith('days') else '60000', '--frames', str(frames), '--keys', d + '.k', '--slot0', R + 'xrx/bin/cbios_main_msx2+.rom',
         '--slot31', R + 'xrx/bin/cbios_sub.rom', '--strict', R + 'xm/lst/cbios_main_msx2+.sym', '--shot', str(frames - 1), d + '.ppm', '--ram', d + '.ram', '--text', d + '.t',
-        R + 'xmboot/XMBOOT.COM', 'adrift.xm'], capture_output=True, timeout=100)
+        R + 'xmboot/XMBOOT.COM', 'adrift.xmx'], capture_output=True, timeout=100)
     out = (p.stdout + p.stderr).decode('latin1')
     if 'RAM disk' in out: return name, 'it wants the RAM disk', None
     if '***' in out: return name, out[out.index('***'):][:500], None

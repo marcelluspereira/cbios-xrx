@@ -53,13 +53,13 @@ cases = [   # name, file (None = missing), blocks to find in memory, emulator op
 
 def run(c):
     name, data, blocks, opt, want = c; d = W.name + '/' + name; os.mkdir(d); bad = []
-    if data is not None: open(d + '/T.XM', 'wb').write(data)
+    if data is not None: open(d + '/T.XMX', 'wb').write(data)
     open(d + '/k', 'w').write('40 y\n' + ('1400 h\n1430 i\n' if name == 'example' else ''))
     try:
         p = subprocess.run([R + 'xrxemu/xrxemu', '--dir', R + 'xm_sdk' if name == 'example' else d, '--ipf', '40000', '--frames',
             '1700', '--keys', d + '/k', '--slot0', R + 'xrx/bin/cbios_main_msx2+.rom', '--slot31', R + 'xrx/bin/cbios_sub.rom',
             '--strict', R + 'xm/lst/cbios_main_msx2+.sym', '--text', d + '/t', '--ram', d + '/ram'] + opt.split()
-            + [R + 'xmboot/XMBOOT.COM', 'example.xm' if name == 'example' else 't.xm'], capture_output=True, timeout=100)
+            + [R + 'xmboot/XMBOOT.COM', 'example.xmx' if name == 'example' else 't.xmx'], capture_output=True, timeout=100)
     except subprocess.TimeoutExpired: return name, ['too slow']
     out = (p.stdout + p.stderr).decode('latin1') + (open(d + '/t', encoding='latin1').read() if os.path.exists(d + '/t') else '')
     if '***' in out: bad.append(out[out.index('***'):][:400])

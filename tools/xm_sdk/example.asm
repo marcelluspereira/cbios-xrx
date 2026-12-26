@@ -1,5 +1,5 @@
 ; An example of a program above 64 KB: 512 KB of code and data. Build: tools\xm_sdk\build.ps1; on the XRX:
-; XMBOOT EXAMPLE.XM. Guide: doc/xm-programs.md
+; XMBOOT EXAMPLE.XMX. Guide: doc/xm-programs.md
         output "example.bin"
         include "xm.inc"
 

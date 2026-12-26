@@ -1,9 +1,14 @@
 # Changelog of C-BIOS for XRX
 
-Changes in this fork since the official C-BIOS 0.29a, newest first. The first release, 0.1 (2026-12-26), contains everything below.
+Changes in this fork since the official C-BIOS 0.29a, newest first. The first release, 0.1, contains everything up to 2026-12-26.
 For the changes in C-BIOS itself, see its [website](https://cbios.sourceforge.net/); [doc/changelog-old.txt](doc/changelog-old.txt) covers it up to 2010.
 
 "Tested on the board" means on the XRX prototype. The rest was tested only in an emulator or by comparing ROMs.
+
+## After release 0.1
+
+### Changed
+- Programs for XMBOOT now have the extension `.XMX`, because `.XM` is also used for music files. The format is the same, and old files still work.
 
 ## 2026-12-26
 

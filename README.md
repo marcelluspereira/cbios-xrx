@@ -41,13 +41,15 @@ On Linux and other Unix-like systems, use `make`, `make TARGET=xrx` and so on. [
 
 To try it without building anything, get `XMBOOT.COM` and the two example programs from the [releases](https://github.com/marcelluspereira/cbios-xrx/releases).
 
-Start with the guide, **[doc/xm-programs.md](doc/xm-programs.md)**: the memory map, what differs from a normal MSX program, and the `.XM` file format.
+Start with the guide, **[doc/xm-programs.md](doc/xm-programs.md)**: the memory map, what differs from a normal MSX program, and the file format.
+
+Programs are `.XMX` files. This is this project's own format, made for XMBOOT, and not an MSX standard; [the guide describes it](doc/xm-programs.md#the-xmx-file).
 
 The kit is in [tools/xm_sdk](tools/xm_sdk):
 
 - **[xm.inc](tools/xm_sdk/xm.inc)**: the macros, the BIOS entries and the usual system variables. Include it in your program.
 - [example.asm](tools/xm_sdk/example.asm): a small, complete program to start from.
-- [build.ps1](tools/xm_sdk/build.ps1) builds a program with [sjasmplus](https://github.com/z00m128/sjasmplus); [xmpack.ps1](tools/xm_sdk/xmpack.ps1) joins several files into one `.XM` file.
+- [build.ps1](tools/xm_sdk/build.ps1) builds a program with [sjasmplus](https://github.com/z00m128/sjasmplus); [xmpack.ps1](tools/xm_sdk/xmpack.ps1) joins several files into one `.XMX` file.
 - [adrift](tools/xm_sdk/adrift): the source of *Penguin Adrift*.
 
 The macros you will need most:
