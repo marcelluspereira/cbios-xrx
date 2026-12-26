@@ -35,6 +35,25 @@ You need [Pasmo](https://pasmo.speccy.org/) 0.5.3 or Zilog's ZDS 3.68. On Window
 | `make.bat pasmo xrxram` | the same, to run from SRAM | `derived/xrxram/bin` |
 | `make.bat pasmo xm` | the same, in Extended mode | `derived/xm/bin` |
 
+The three XRX targets differ in where the BIOS runs and in the CPU mode:
+
+| | `xrx` | `xrxram` | `xm` |
+|---|---|---|---|
+| Runs from | flash | SRAM, slot 3-0 | SRAM, slot 3-0 |
+| CPU mode | Native | Native | Extended |
+| Started by | power-on or RESET | `RAMBOOT.COM`, from Nextor | `XMBOOT.COM`, from Nextor |
+| Finds RAM by | searching the slots | fixed slots: a search would overwrite the BIOS | fixed slots |
+| Sub-ROM | a ROM in slot 3-1 | in SRAM, in its own memory segment | in SRAM, in its own memory segment |
+| ROMs built | main BIOS for 4 regions, `sub`, `basic`, `music`, `disk` | main BIOS (international), `sub` | main BIOS (international), `sub` |
+| Options | `TARGET_XRX` | `TARGET_XRX`, `RAM_BUILD` | `TARGET_XRX`, `RAM_BUILD`, `XM_BUILD` |
+
+- `xrx` is for a permanent BIOS. It must be flashed, and a bad one can leave the board unable to start until it is flashed again. The present version has not been tested on the board from flash.
+- `xrxram` is for trying changes safely: nothing is flashed, and RESET brings back the BIOS in flash, and Nextor with it. To make `RAMBOOT.COM`, which also contains a test program, run this after the build:
+
+      powershell -ExecutionPolicy Bypass -File tools\ram_boot\build.ps1
+
+- `xm` is for programs in Extended mode; see below.
+
 On Linux and other Unix-like systems, use `make`, `make TARGET=xrx` and so on. [doc/building.txt](doc/building.txt) has the details, and how to build XMBOOT and run the tests.
 
 ### 🐧 Writing programs for Extended mode
