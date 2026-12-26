@@ -658,7 +658,9 @@ def penguinator():
     s.show(peng(look=1, eyes='wide'), n=6, front=[C(sq=.62, eye=0)]); s.show(peng(look=1), n=5, front=[C(sq=.82, eye=0)]); s.show(peng(look=1), n=8, front=[C(eye=0)])
     for i in range(6): s.show(peng(look=1), n=2, front=[C(eye=i & 1)], snd=PLOP if i & 1 else NONE)
     for l in 1, -1: s.show(peng(look=1), n=6, front=[C(look=l)], snd=STEP)
-    s.show(peng(look=1), n=26, front=[C(look=-1), (say('I NEED YOUR IGLOO.', 24), 162, 92, 1)], snd=HUM); s.show(peng(look=1), n=10, front=[C(look=-1), (sign('?'), 116, 94, 1)])
+    for t, w, pose in ('I NEED YOUR IGLOO...', 20, dict(look=1)), ('YOUR SCARF...', 20, dict(look=1, eyes='wide')), ('AND YOUR HOT BIT.', 20, dict(look=1, eyes='wide', al=100, ar=100)):
+        s.show(peng(**pose), n=26, front=[C(look=-1), (say(t, w), 162, 92, 1)], snd=HUM); s.show(peng(**pose), n=5, front=[C(look=-1)])
+    s.show(peng(look=1, eyes='wide'), n=10, front=[C(look=-1), (sign('?'), 116, 94, 1)])
     G = lambda f=0: [(cyber(look=-1, arm='gun'), X + (f > 0), Y, 1), (gun(f), X - 10 + (f > 0), Y - 18, 1)]
     s.show(peng(look=1, eyes='wide', al=80, ar=80), n=10, front=G() + [(sign('!'), 116, 94, 1)], snd=THUMP)
     igl = lambda n: [(ruin(n), *IG, 1)] if n else [(igloo(), *IG, 1)]; whole = lambda i: [(floe((len(s.steps) >> 4) & 1), FX, FY, 1)]

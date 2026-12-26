@@ -34,7 +34,7 @@ if __name__ == '__main__':
     T0 = 500; jobs = [('silent', '%d s\n%d 1\n' % (T0, T0 + 30), T0 + 500), ('opening', '', T0 + 200), ('end', '%d esc\n' % (T0 + 100), T0 + 200), ('timing', '%d t\n' % T0, T0 + 200)]
     for k in range(10):
         for m in (300, 700, 1100) + ((1500, 2000) if k == 9 else tuple(range(1500, 5200, 600)) if k == 0 else ()): jobs.append(('scene%d_%d' % (k, m), '%d %d\n' % (T0, k), T0 + m))
-    for k, n in ('p', 3700), ('u', 2900):       # the two rare scenes, and the idle one after them
+    for k, n in ('p', 4100), ('u', 2900):       # the two rare scenes, and the idle one after them
         for m in range(300, n + 1, 200): jobs.append(('scene_%s_%d' % (k, m), '%d %s\n' % (T0, k), T0 + m))
     DAYS = [('days_%d' % i, ''.join('%d space\n' % (T0 + i * 37 + 7 * j) for j in range(1000)), T0 + i * 37 + 7050) for i in range(12)]; jobs += DAYS; total = [0, 0, 0]
     jobs += [('whole_day_%d' % n, ''.join('%d space\n' % (T0 + 200 * i) for i in range(n)), T0 + 200 * n) for n in (9, 14, 19)] + [('alone_%d' % n, '', n) for n in (3500, 6000)]
