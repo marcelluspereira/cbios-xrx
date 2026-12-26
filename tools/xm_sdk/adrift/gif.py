@@ -27,7 +27,7 @@ def lzw(px):                                    # 16 colours
     return b'\x04' + b''.join(bytes([len(out[i:i + 255])]) + bytes(out[i:i + 255]) for i in range(0, len(out), 255)) + b'\0'
 
 name = sys.argv[1]; Z = int(sys.argv[2]) if len(sys.argv) > 2 else 2
-pal = art.PAL[{'meditation': 1, 'sleep': 2, 'wishing': 2, 'visit': 3}.get(name, 0)]
+pal = art.PAL[{'meditation': 1, 'penguinator': 1, 'sleep': 2, 'wishing': 2, 'visit': 3}.get(name, 0)]
 steps = getattr(art, name)().steps; world = [art.world(t) for t in range(len(steps))]
 bg = art.background(); bg = (bg[:, ::2] << 4 | bg[:, 1::2]).astype(np.uint8); mem = bytes(art.blob)
 f = b'GIF89a' + struct.pack('<HHBBB', 256 * Z, 212 * Z, 0xB3, 0, 0) + bytes(v * 255 // 7 for c in pal for v in c) + b'!\xFF\x0BNETSCAPE2.0\x03\x01\0\0\0'

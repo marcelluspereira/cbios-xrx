@@ -10,5 +10,5 @@ try {
     & $Sjasmplus --nologo --msg=war --longptr "--sym=adrift.sym" "--inc=$sdk" "--inc=$root\tools\xm_test" "--inc=$out" ("$PSScriptRoot\adrift.asm" -replace "\\", "/") 2>&1 | Write-Output
     if ($LASTEXITCODE -ne 0) { throw "adrift.asm: assembly failed" }
     $ErrorActionPreference = "Stop"
-    & "$sdk\xmpack.ps1" -Output ADRIFT.XM -Title "Penguin Adrift" -Start 040000 -Blocks "adrift.bin@040000,adrift_art.bin@050000" -MemoryEnd 0FE400
+    & "$sdk\xmpack.ps1" -Output ADRIFT.XM -Title "Penguin Adrift" -Start 040000 -Blocks "adrift.bin@040000,adrift_art.bin@050000" -MemoryEnd 100000
 } finally { Pop-Location }

@@ -20,16 +20,17 @@ started from the SD card, not from the RAM disk.
 
 ## A larger one: Penguin Adrift
 
-`tools\xm_sdk\adrift` is a screen saver: a penguin on an ice floe, twelve small scenes, day and night. It shows how to
-use the memory: 535 KB of pictures and scenes that `art.py` prepares, and a player of 1.5 KB that puts them
-together in a buffer at 0F0000h and sends only what changed to SCREEN 5. It uses the CPU only, no VDP commands and no sprites.
+`tools\xm_sdk\adrift` is a screen saver: a penguin on an ice floe, fourteen small scenes, day and night. It shows how to
+use the memory: 688 KB of pictures and scenes that `art.py` prepares, and a player of 1.5 KB that puts them
+together in a buffer at 020000h and sends only what changed to SCREEN 5. It uses the CPU only, no VDP commands and no sprites.
 Build it (`art.py` needs Python 3 with numpy, for example in WSL):
 
     python3 tools/xm_sdk/adrift/art.py
     powershell -ExecutionPolicy Bypass -File tools\xm_sdk\adrift\build.ps1
 
-`XMBOOT ADRIFT.XM` starts it. Keys: 0-9 a scene, SPACE the next one, S sound, T timing, ESC end. The timing shows the
+`XMBOOT ADRIFT.XM` starts it. Keys: 0-9 a scene, P and U the two rare ones, SPACE the next one, S sound, T timing, ESC end. The timing shows the
 interrupts that the last step needed (6 or more is too long), and how many steps were late.
+The rare scenes come by themselves only after a full day of scenes: P with a chance of 1 %, U with 5 %.
 `test.py` there compares the screen in the emulator with the pictures; `speed.py` estimates the time on the board.
 
 ## Memory
@@ -37,7 +38,7 @@ interrupts that the last step needed (6 or more is too long), and how many steps
 | Address | Use |
 |---|---|
 | 0000h-7FFFh | the BIOS: do not write |
-| 8000h-80FFh | XMBOOT's starter: keep it if the program returns |
+| 8000h-80FFh | XMBOOT's starter: keep it if the program returns. 800Ah (`XM_SEED`): 2 bytes that differ at each start, for random numbers |
 | 8100h-EFFFh | free: hook stubs, buffers and text for the BIOS |
 | F000h-FFFFh | stack and system variables, as on any MSX |
 | 010000h-03BFFFh | free after the start; files can't be loaded here |

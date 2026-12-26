@@ -421,6 +421,8 @@ patch:  ld a,(isfile)
         ld (starter.at),hl
         ld a,(hdr + 6)
         ld (starter.at + 2),a
+        ld hl,(0FC9Eh)          ; Nextor's JIFFY: it depends on when the user said Y. For random numbers
+        ld (starter + 10),hl
         ld hl,starter
         LDL_DE COPY + 0C000h
         ld bc,starter_end - starter

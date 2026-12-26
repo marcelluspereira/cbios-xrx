@@ -1,6 +1,6 @@
 ; Penguin Adrift: a screen saver for the XRX in the Z380's Extended mode. A penguin lives on an ice floe in a warm sea;
 ; small scenes follow each other, by day and by night. Start: XMBOOT ADRIFT.XM. Build: build.ps1 here.
-;   0-9 a scene   SPACE the next one   S sound on/off   T timing on/off   ESC end
+;   0-9 a scene   P, U the two rare ones   SPACE the next one   S sound on/off   T timing on/off   ESC end
 ;
 ; SCREEN 5, page 0, written by the CPU only: no VDP commands (on the present board those to pages 0-1 also write to
 ; pages 2-3) and no sprites. Pictures and scenes are ready in memory (art.py). A step, 10 times a second:
@@ -12,7 +12,7 @@
 WRTVDP  equ 0047h
 RG8SAV  equ 0FFE7h
 BACK    equ 05h                 ; bits 23-16 of the background, 256 bytes a row like the buffer
-BUFFER  equ 0Fh                 ; ... of the buffer: 0F0000h
+BUFFER  equ 02h                 ; ... of the buffer: 020000h, free after the start
 STEP    equ 6                   ; interrupts in a step
 ; the first 64 KB: here LD A,(nn) and LD HL,(nn) work
 NEW     equ 8200h               ; actors: place (2), address (4)
@@ -40,6 +40,9 @@ seed    equ VARS + 24           ; 2
 hour    equ VARS + 26           ; scenes shown since the morning
 story   equ VARS + 27           ; the last scene that was not idle
 steps   equ VARS + 28           ; 2, for test.py
+ended   equ VARS + 30           ; 1 = a day has ended: perhaps a rare scene now
+draws   equ VARS + 32           ; 2, for test.py: how often that was asked
+rare    equ VARS + 34           ; for test.py: how often the answer was the penguinator, the UFO
         ASSERT MOST <= 40
 
     MACRO BANK lo           ; HL = bits 15-0 as they are, bits 23-16 = lo
@@ -58,16 +61,20 @@ start:  ld a,5
         call WRTVDP
         ld hl,VARS
         ld de,VARS + 1
-        ld bc,31
+        ld bc,63
         ld (hl),0
         ldir
         ld hl,(JIFFY)
         ld a,l
         ld (last),a
-        ld a,h
-        or 1
-        ld h,a
-        ld (seed),hl
+        ld de,(XM_SEED)         ; JIFFY alone is about the same at each start
+        ADDW_HL_DE
+        ld a,h                  ; not 0
+        or l
+        jr nz,.seed
+        inc l
+.seed:  ld (seed),hl
+        LDL_DE 0
         LDL_HL WORLD
         XCALL setworld
         ld hl,ROWMIN            ; the whole picture the first time
@@ -143,6 +150,12 @@ keys:   call CHSNS
         cp '9' + 1
         jr c,.scene
         and 0DFh
+        ld b,10
+        cp 'P'
+        jr z,.key
+        inc b
+        cp 'U'
+        jr z,.key
         ld hl,timing
         cp 'T'
         jr z,.flip
@@ -156,6 +169,7 @@ keys:   call CHSNS
         jr .no
 .scene: sub '0'
         ld b,a
+.key:   ld a,b
         add a,a
         add a,b
         LDL_DE 0
@@ -185,9 +199,10 @@ keys:   call CHSNS
 .no:    or a
         ret
 
-; keys 0-9: the scene, its colours, the hour that follows
+; keys 0-9, P, U: the scene, its colours, the hour that follows
 digits: db S_VISIT,48,0, S_FISHING,0,0, S_MEDITATION,0,0, S_SNOW,0,0, S_WHALES,0,0, S_MAIL,0,0, S_DIVE,0,0
         db S_SLEEP,32,5, S_WISHING,32,6, S_HIDING,0,0
+        db S_PENGUINATOR,16,0, S_UFOS,0,0
 
 ; ---- which scene now? Idle between two stories. A day: 0-2 day, 3 sunset, 4 sleep, 5 the wish, 6 the visit ----
 advance: ld hl,(left)
@@ -197,8 +212,35 @@ advance: ld hl,(left)
 choose: ld a,(scene)
         cp S_IDLE
         ld a,S_IDLE
-        jr nz,setscene
-        ld hl,hour
+        XJP_NZ setscene
+        ld hl,ended             ; after the visit, once a day: 1 % the penguinator, 5 % the UFO
+        ld a,(hl)
+        or a
+        jr z,.usual
+        ld (hl),0
+        ld hl,(draws)
+        inc hl
+        ld (draws),hl
+.draw:  XCALL random
+        cp 200                  ; 0-199: each number from 0 to 99 twice
+        jr nc,.draw
+        cp 100
+        jr c,.n
+        sub 100
+.n:     ld hl,rare
+        ld bc,16 * 256 + S_PENGUINATOR
+        or a
+        jr z,.rare
+        inc hl
+        ld bc,S_UFOS
+        cp 6
+        jr nc,.usual
+.rare:  inc (hl)
+        ld a,b
+        ld (palto),a
+        ld a,c
+        XJP .story
+.usual: ld hl,hour
         ld a,(hl)
         inc (hl)
         cp 6
@@ -207,8 +249,12 @@ choose: ld a,(scene)
 .h:     ld hl,palto
         ld (hl),48
         cp 6
+        jr nz,.other
+        ld a,1
+        ld (ended),a
         ld a,S_VISIT            ; the morning after the wish
-        jr z,.story
+        jr .story
+.other:
         ld a,(hour)
         dec a
         cp 3
@@ -324,8 +370,10 @@ actors: ld de,NEW
         add a,a                 ; 6 times
         ld c,a
         ld b,0
+        or a                    ; none: LDIR would copy 64 KB
+        jr z,.none
         ldir
-        DDIR_LW
+.none:  DDIR_LW
         ld (where),hl
         LDL_HL 0
         ld hl,(left)
@@ -700,3 +748,7 @@ sounds: db   0,0,     0,0,     0,0,    20,  0B7h, 16,0,0,     0,18,     0       
         db   53,0,    42,0,    36,0,   0,   0B8h, 16,16,16,   0,24,     0       ; twinkle
         db   0,5,     20,5,    0,0,    0,   0BCh, 16,16,0,    0,96,     0       ; whale
         db   0,0,     0,0,     0,0,    8,   0B7h, 16,0,0,     120,0,    0       ; a step
+        db   0,6,     0,0,     0,0,    7,   0B6h, 16,0,0,     0,2,      0       ; a shot
+        db   40,0,    0,0,     0,0,    2,   0B6h, 16,0,0,     0,8,      0       ; lightning
+        db   249,3,   249,2,   0,0,    0,   0BCh, 16,16,0,    0,60,     0       ; moo
+        db   186,0,   183,0,   190,0,  0,   0B8h, 16,16,16,   0,84,     0       ; UFO

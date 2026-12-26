@@ -98,6 +98,7 @@ XSTUB_LEN equ 34
 ; ---- memory ----
 XM_LOAD equ 040000h             ; programs load from here to 3EFFFFh
 XM_LOW  equ 8100h               ; free in the first 64 KB: 8100h-EFFFh
+XM_SEED equ 800Ah               ; 2 bytes from XMBOOT, different at each start: for random numbers
 
 ; ---- BIOS (all other calls of the MSX2+ BIOS exist too) ----
 RDVRM   equ 004Ah
