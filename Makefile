@@ -48,7 +48,7 @@ ZDS_BIN?=C:/Program Files (x86)/ZiLOG/ZDS_3.68/bin
 ZMA?=$(ZDS_BIN)/zma.exe
 ZLD?=$(ZDS_BIN)/Zld.exe
 ZDS_ASMDIR=derived/zdsasm
-ZDS_PREPROCESSED:=$(patsubst src/%.asm,$(ZDS_ASMDIR)/%.asm,$(wildcard src/*.asm))
+ZDS_PREPROCESSED:=$(patsubst src/%.asm,$(ZDS_ASMDIR)/%.asm,$(wildcard src/*.asm src/*/*.asm))
 
 # Mark all logical targets as such.
 .PHONY: all dist clean list_stub

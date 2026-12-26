@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the penguin of the crash screen and writes src/xm_penguin.asm: SCREEN 2 patterns, then colours.
+"""Draws the penguin of the crash screen and writes src/xrx/xm_penguin.asm: SCREEN 2 patterns, then colours.
 penguin.py [picture.png]    The picture is a preview. Only needed to change the drawing.
 SCREEN 2 has two colours in each 8 x 1 block, so blocks with more get their two most frequent ones."""
 import collections, math, os, struct, sys, zlib
@@ -61,7 +61,7 @@ out = ['; The penguin of the crash screen (xm.asm), written by tools/xmboot/peng
 for name, data in (('xm_penguin', pat), ('xm_penguin_colours', col)):
     out.append(name + ':')
     for i in range(0, len(data), 16): out.append('                db      ' + ','.join('$%02X' % b for b in data[i:i + 16]))
-open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../src/xm_penguin.asm'), 'w', newline='').write('\r\n'.join(out) + '\r\n')
+open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../src/xrx/xm_penguin.asm'), 'w', newline='').write('\r\n'.join(out) + '\r\n')
 if len(sys.argv) > 1:
     Z = 6
     raw = b''.join((b'\0' + b''.join(bytes(RGB[c]) * Z for c in r)) * Z for r in img)

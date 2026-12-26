@@ -2752,7 +2752,7 @@ kilbuf:
 ; Riseout , Replicart
 
         IF XM_BUILD = YES
-; KEYINT itself, which saves all registers, is in xm.asm.
+; KEYINT itself, which saves all registers, is in xrx/xm.asm.
 keyint_body:
         ELSE
 keyint:
@@ -3259,7 +3259,7 @@ vram_clear_lp:  xor     a
 
                 include "slot.asm"
         IF XM_BUILD = YES
-                include "xm.asm"
+                include "xrx/xm.asm"
         ENDIF
 
 ;---------------------------------

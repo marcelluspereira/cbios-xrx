@@ -18,7 +18,9 @@ New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 
 $versionText = (Get-Content $VersionFile -Raw).Trim()
 
-Get-ChildItem -Path $SourceDir -Filter "*.asm" | ForEach-Object {
+$sourceRoot = (Resolve-Path $SourceDir).Path.TrimEnd("\")
+
+Get-ChildItem -Path $SourceDir -Filter "*.asm" -Recurse | ForEach-Object {
     $srcPath = $_.FullName
     $raw = Get-Content $srcPath -Raw
 
@@ -70,6 +72,8 @@ Get-ChildItem -Path $SourceDir -Filter "*.asm" | ForEach-Object {
         }
     )
 
-    $dstPath = Join-Path $OutputDir $_.Name
+    # Files in sub-directories (src/xrx) keep their place.
+    $dstPath = Join-Path $OutputDir $srcPath.Substring($sourceRoot.Length + 1)
+    New-Item -ItemType Directory -Force -Path (Split-Path $dstPath -Parent) | Out-Null
     Set-Content -Path $dstPath -Value $converted -Encoding Ascii
 }
