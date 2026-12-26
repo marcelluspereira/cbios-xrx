@@ -20,8 +20,8 @@ started from the SD card, not from the RAM disk.
 
 ## A larger one: Penguin Adrift
 
-`tools\xm_sdk\adrift` is a screen saver: a penguin on an ice floe, fourteen small scenes, day and night. It shows how to
-use the memory: 690 KB of pictures and scenes that `art.py` prepares, and a player of 1.5 KB that puts them
+[tools/xm_sdk/adrift](../tools/xm_sdk/adrift/README.md) is a screen saver: a penguin on an ice floe, fourteen small scenes, day and night. It shows how to
+use the memory: 690 KB of pictures and scenes that `art.py` prepares, and a player of 1.6 KB that puts them
 together in a buffer at 020000h and sends only what changed to SCREEN 5. It uses the CPU only, no VDP commands and no sprites.
 Build it (`art.py` needs Python 3 with numpy, for example in WSL):
 

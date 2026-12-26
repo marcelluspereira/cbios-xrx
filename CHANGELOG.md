@@ -5,6 +5,11 @@ For the changes in C-BIOS itself, see its [website](https://cbios.sourceforge.ne
 
 "Tested on the board" means on the XRX prototype. The rest was tested only in an emulator or by comparing ROMs.
 
+## After release 0.1.2
+
+### Added
+- A description of Penguin Adrift: memory map, formats and how to add a scene, in [tools/xm_sdk/adrift](tools/xm_sdk/adrift/README.md). `art.py` prints the map of its data.
+
 ## 0.1.2 (2026-12-26)
 
 ### Fixed

@@ -787,6 +787,10 @@ if __name__ == '__main__':
     if BASE + len(blob) > 0x100000: sys.exit('too large: %d KB; %s' % (len(blob) >> 10, sorted(((sum(len(c.a) * w * 2 for _, w in c.v.values()), k) for k, c in cache.items()), key=lambda x: -x[0])[:40]))
     open(R + 'xm_sdk/adrift_art.bin', 'wb').write(blob); open(R + 'xm_sdk/adrift_art.inc', 'w').write('; written by art.py\n' + '\n'.join(inc) + '\n')
     print('%d pictures, %d KB, %s' % (len(cache), len(blob) >> 10, ', '.join('%s %d s' % (f.__name__, len(s.steps) // 10) for f, s in zip(SCENES, S))))
+    at = {k: int(v.rstrip('h'), 16 if v[-1] == 'h' else 10) for k, v in (l.split(' equ ') for l in '\n'.join(inc).split('\n'))}
+    marks = [(BASE, 'background'), (BASE + room.nbytes, 'pictures'), (at['PALS'], 'palettes'), (at['PALS'] + len(pals), 'pictures of the clouds and waves'), (at['WORLD'], 'movement of the clouds and waves'),
+        (at['WORLD'] + WORLD * 6 * at['WORLD_LEN'], 'digits'), (struct.unpack_from('<I', tab)[0], 'scenes'), (at['SCENES'], 'table of the scenes'), (BASE + len(blob), 'free'), (0x100000, '')]
+    for (a, n), (b, _) in zip(marks, marks[1:]): print('  %06Xh-%06Xh %6d  %s' % (a, b - 1, b - a, n))
     if len(sys.argv) > 1:
         for f, s, p in zip(SCENES, S, (0, 0, 0, 1, 0, 0, 0, 0, 0, 2, 2, 3, 1, 0)):
             z = 24 if f in (hiding, visit, penguinator, ufos) else 9; k = [int((i + .5) * len(s.steps) / z) for i in range(z)]; pics = [rgb(compose(pk, blob, world(t) + s.steps[t][1]), PAL[p]) for t in k]
