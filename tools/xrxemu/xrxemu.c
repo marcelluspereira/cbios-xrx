@@ -640,7 +640,11 @@ static void bdos(void)
 		static const int row[3] = {7, 7, 8}, bit[3] = {2, 7, 0};
 		while (next < n_keys && keys[next].frame + 6 <= frame) next++;
 		if (next == n_keys) die("program waits for a key with function %02Xh, and --keys has no more", f);
-		if (keys[next].frame > frame) instr += (keys[next].frame - frame) * ipf, frame = keys[next].frame;
+		if (keys[next].frame > frame) {     /* the interrupts go on: JIFFY too */
+			uint16_t *j = (uint16_t *)&ram[0xFC9E & 0x3FFF];
+			*j += keys[next].frame - frame;
+			instr += (keys[next].frame - frame) * ipf, frame = keys[next].frame;
+		}
 		A = '?';
 		for (n = 0; n < 3; n++) if (!(keys[next].rows[row[n]] >> bit[n] & 1)) A = code[n];
 		for (n = 0; n < 48; n++) if (!(keys[next].rows[n / 8] >> (n % 8) & 1)) A = keynames[n / 8][n % 8][0];
