@@ -1,10 +1,10 @@
 # C-BIOS for XRX
 
-Welcome to the **C-BIOS-XRX** repository. This project is a specialized fork of **[C-BIOS](https://www.google.com/search?q=http://cbios.sourceforge.net/)**, an open-source MSX BIOS compatible replacement.
+Welcome to the **C-BIOS-XRX** repository. This project is a specialized fork of **[C-BIOS](https://cbios.sourceforge.net/)** 0.29a, an open-source BIOS for MSX computers and emulators.
 
 ### 🚀 Project Goal: Kickstarting XRX - eXperimental Research X
 
-The primary objective of this fork is to adapt and utilize C-BIOS as the initial firmware kickstart for the **XRX prototype**.
+The primary objective of this fork is to adapt and utilize C-BIOS as the initial firmware kickstart for the **XRX prototype**, a computer with a Zilog Z380 processor and a Yamaha V9958 video chip.
 
 By leveraging the stable, open-source framework of C-BIOS, we can rapidly bring up the core system architecture of the XRX hardware without relying on proprietary, copyrighted system ROMs. This fork serves as the foundational software bridge, allowing the XRX prototype to boot, initialize hardware, and execute code in a clean, compatible environment.
 
@@ -16,10 +16,70 @@ The XRX (Experimental Research X) is a broader hardware and emulation developmen
 
 ---
 
+### ✨ What this fork adds
+
+- **Support for the XRX board**, chosen when the BIOS is built. Without it, the build gives the official C-BIOS 0.29a ROMs, byte for byte.
+- **A BIOS for the Z380's Extended mode**, which runs from SRAM. Programs can use the whole 4 MB of memory and still call the BIOS for keyboard, screen and sound.
+- **XMBOOT**, which starts such programs from Nextor. It is a one-way trip: only RESET goes back to Nextor.
+- **Macros and an example** for writing your own programs, and *Penguin Adrift*, a screen saver that shows what is possible.
+- **An emulator of the board** (`tools/xrxemu`) and tests that use it.
+
+### 🛠️ Building
+
+You need [Pasmo](https://pasmo.speccy.org/) 0.5.3 or Zilog's ZDS 3.68. On Windows (for ZDS, write `zds` instead of `pasmo`):
+
+| Command | Result | ROMs in |
+|---|---|---|
+| `make.bat pasmo` | standard C-BIOS | `derived/bin` |
+| `make.bat pasmo xrx` | for the XRX board | `derived/xrx/bin` |
+| `make.bat pasmo xrxram` | the same, to run from SRAM | `derived/xrxram/bin` |
+| `make.bat pasmo xm` | the same, in Extended mode | `derived/xm/bin` |
+
+On Linux and other Unix-like systems, use `make`, `make TARGET=xrx` and so on. [doc/building.txt](doc/building.txt) has the details, and how to build XMBOOT and run the tests.
+
+### 🐧 Writing programs for Extended mode
+
+Start with the guide, **[doc/xm-programs.md](doc/xm-programs.md)**: the memory map, what differs from a normal MSX program, and the `.XM` file format.
+
+The kit is in [tools/xm_sdk](tools/xm_sdk):
+
+- **[xm.inc](tools/xm_sdk/xm.inc)**: the macros, the BIOS entries and the usual system variables. Include it in your program.
+- [example.asm](tools/xm_sdk/example.asm): a small, complete program to start from.
+- [build.ps1](tools/xm_sdk/build.ps1) builds a program with [sjasmplus](https://github.com/z00m128/sjasmplus); [xmpack.ps1](tools/xm_sdk/xmpack.ps1) joins several files into one `.XM` file.
+- [adrift](tools/xm_sdk/adrift): the source of *Penguin Adrift*.
+
+The macros you will need most:
+
+| Macro | Use |
+|---|---|
+| `XCALL`, `XJP`, `XJP_Z`, `XJP_NZ`, `XJP_C`, `XJP_NC` | call or jump to your own code at any address (a plain `CALL` or `JP` always goes to the first 64 KB, where the BIOS is) |
+| `LDL_HL` | load a full 32-bit address into HL (also BC, DE) |
+| `PUSHL_HL`, `POPL_HL` | save and restore all 32 bits (also BC, DE) |
+| `LOW_HL` | clear bits 31-16, as every BIOS call needs (also BC, DE) |
+| `XHOOK` | have a BIOS hook, for example the timer interrupt, call your code at any address |
+
+`LDL_HL` and the other macros for single Z380 instructions are in [tools/xm_test/z380.inc](tools/xm_test/z380.inc), which `xm.inc` includes.
+
+### 📁 Where things are
+
+| Directory | Contents |
+|---|---|
+| `src` | the C-BIOS source. Changes for the board are between `IF TARGET_XRX = YES` and `ENDIF` (or `RAM_BUILD`, `XM_BUILD`) |
+| `src/xrx` | source files that exist only in this fork |
+| `tools` | loaders, the kit for programs, the emulator and the tests |
+| `doc` | documentation |
+| `configs` | configurations for MSX emulators |
+| `derived` | everything that a build makes; not in the repository |
+
+---
+
 ### ⚖️ License & Acknowledgments
 
-C-BIOS is originally created and maintained by the C-BIOS Association[https://cbios.sourceforge.net/]. It is distributed under the C-BIOS License (check below), a permissive, open-source license allowing redistribution and modification under specific conditions. All credit for the foundational compatibility layer goes to the original authors.
+C-BIOS is originally created and maintained by the [C-BIOS Association](https://cbios.sourceforge.net/). It is distributed under the C-BIOS License (check below), a permissive, open-source license allowing redistribution and modification under specific conditions. All credit for the foundational compatibility layer goes to the original authors.
 
+The processor emulation in `tools/xrxemu/x80-emulator` is a separate work with [its own license](tools/xrxemu/x80-emulator/LICENSE).
+
+```text
 Copyright (c) 2002-2005 BouKiCHi.  All rights reserved.
 Copyright (c) 2003 Reikan.  All rights reserved.
 Copyright (c) 2004-2006,2008-2010 Maarten ter Huurne.  All rights reserved.
@@ -49,3 +109,4 @@ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
