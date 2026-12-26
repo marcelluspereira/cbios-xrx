@@ -1,6 +1,6 @@
 # Changelog of C-BIOS for XRX
 
-Changes in this fork since the official C-BIOS 0.29a, newest first. This fork has no numbered releases yet.
+Changes in this fork since the official C-BIOS 0.29a, newest first. The first release, 0.1 (2026-12-26), contains everything below.
 For the changes in C-BIOS itself, see its [website](https://cbios.sourceforge.net/); [doc/changelog-old.txt](doc/changelog-old.txt) covers it up to 2010.
 
 "Tested on the board" means on the XRX prototype. The rest was tested only in an emulator or by comparing ROMs.

@@ -39,6 +39,8 @@ On Linux and other Unix-like systems, use `make`, `make TARGET=xrx` and so on. [
 
 ### 🐧 Writing programs for Extended mode
 
+To try it without building anything, get `XMBOOT.COM` and the two example programs from the [releases](https://github.com/marcelluspereira/cbios-xrx/releases).
+
 Start with the guide, **[doc/xm-programs.md](doc/xm-programs.md)**: the memory map, what differs from a normal MSX program, and the `.XM` file format.
 
 The kit is in [tools/xm_sdk](tools/xm_sdk):
